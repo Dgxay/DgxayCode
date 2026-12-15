@@ -1,4 +1,4 @@
-# DgxayCode V1.7
+# DgxayCode V1.8
 A clean, local-first multi-model AI desktop workspace built with Electron. Chat with any supported provider, hand file and terminal work to the model under a reviewed permission system, and keep full control over what runs on your machine.
 
 ## Highlights
@@ -24,11 +24,7 @@ A clean, local-first multi-model AI desktop workspace built with Electron. Chat 
 
 Base URL can be a bare host (`https://api.anthropic.com`), a versioned root (`https://api.openai.com/v1`) or a full endpoint. Tool calls are converted per protocol, so Work mode behaves the same across all three.
 
-<<<<<<< HEAD
-## Permission model (V1.5)
-=======
-## Permission model (V1.6)
->>>>>>> a582940 (Seriously, bro. Look V1.5 and V1.6, is that OK?)
+## Permission model (V1.8)
 
 | Capability | None | Normal | Auto-review | Full |
 | --- | --- | --- | --- | --- |
@@ -159,10 +155,10 @@ npm run dist:linux   # Debian / Ubuntu .deb (x64, run on Linux)
 
 Outputs go to `dist/`. Notes:
 
-- macOS packaging is blocked on non-macOS hosts by electron-builder; DMG creation also needs `hdiutil`. Use a Mac or the included `macos-14` GitHub Actions job.
+- macOS packaging is blocked on non-macOS hosts by electron-builder; DMG creation also needs `hdiutil`. Use a Mac, or build the portable `.app` zip described below.
 - On Windows, `npx electron-builder --linux dir --x64` plus `python scripts/make-deb.py` produces a valid Debian package without `fpm`.
 - On Windows, a portable arm64 `.app` zip can be assembled with `@electron/packager` and `python scripts/make-mac-zip.py`; it is not a DMG and is unsigned.
-- `.github/workflows/build.yml` builds Windows, macOS arm64 and Linux packages on GitHub Actions.
+- The repository ships no CI configuration; build each platform locally with the commands above.
 
 ## Project layout
 

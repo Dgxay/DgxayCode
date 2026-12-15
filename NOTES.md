@@ -1,7 +1,7 @@
 # DgxayCode 项目注意事项
 
-适用版本：**V1.7**\
-最后更新：2026-11-20  
+适用版本：**V1.8**\
+最后更新：2026-12-15
 配套文档：[README-zh.md](./README-zh.md)、[README.md](./README.md)
 
 本文汇总开发、调试、日常使用与打包发布全过程中容易踩坑的地方。开始改代码或分发安装包前，建议先通读第 3、4、10、11 节。
@@ -312,14 +312,14 @@ DCB_HOME=/tmp/dcb-test npm start
 
 ### 11.1 版本号要改全
 
-版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V1.7` / `DgxayCode/1.7.0`）：
+版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V1.8` / `DgxayCode/1.8.0`）：
 
 - `package.json` → `version`
 - `package-lock.json` → 根 `version` 与 `packages[""].version`
 - `src/renderer/index.html` → 侧栏 `#setVersion`
 - `src/renderer/js/app.js` → `ver.textContent`
 - `src/renderer/js/settings.js` → 数据页版本行
-- `src/main/llm.js`、`src/main/oauth.js` → `User-Agent`
+- `src/main/llm.js`、`src/main/oauth.js`、`src/main/tools.js` → `User-Agent`
 - `README.md`、`README-zh.md` → 标题与版本章节
 - `scripts/make-deb.py` → 文档字符串中的示例文件名（实际文件名从 `package.json` 读取）
 

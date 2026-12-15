@@ -153,7 +153,7 @@ function renderProviders() {
         <div class="card-head">
           <div style="min-width:0">
             <div class="card-title">
-              <span class="provider-dot" style="${isActive ? '' : 'background:#c9c2b6'}"></span>
+              <span class="provider-dot" style="${isActive ? '' : 'background:var(--line-strong)'}"></span>
               ${escapeHtml(provider.name || '未命名供应商')}
               <span class="protocol-badge">${escapeHtml(protocolMeta(provider.protocol).short)}</span>
               ${providerIndex === 0 && list.length > 1 ? '<span class="protocol-badge">默认</span>' : ''}
@@ -998,7 +998,7 @@ function renderGeneral() {
       <div class="set-row">
         <div>
           <div class="sr-title">外观</div>
-          <div class="sr-desc">深色模式不使用纯黑底色，字重也会随之轻一档</div>
+          <div class="sr-desc">深色模式为纯黑画布，字重会随之轻一档</div>
         </div>
         <div class="sr-control">
           <div class="segmented" id="setTheme" role="radiogroup" aria-label="外观">
@@ -1364,7 +1364,7 @@ function renderData() {
         </div>
       </div>
       <div class="kv-list">
-        <dt>版本</dt><dd>V1.7</dd>
+        <dt>版本</dt><dd>V1.8</dd>
         <dt>运行环境</dt><dd>Electron · ${escapeHtml(info.platform || 'win32')}</dd>
         <dt>接口协议</dt><dd>ChatCompletions · Anthropic Messages · Responses</dd>
         <dt>配置文件</dt><dd>~/.dcb/config.json</dd>

@@ -1,4 +1,4 @@
-# DgxayCode V1.7
+# DgxayCode V1.8
 一个简洁、明快的多模型 AI 桌面工作台，基于 Electron 构建。支持三种主流模型协议，在对话模式与工作模式之间切换，并让 AI 在分级权限与自动审查的保护下直接处理本地文件与终端命令。
 
 ## 核心功能
@@ -24,11 +24,7 @@
 
 Base URL 可只填域名（`https://api.anthropic.com`）、带版本前缀（`https://api.openai.com/v1`）或完整端点。工具调用会按协议转换为 `tool_calls` / `tool_use` / `function_call`，三种协议下工作模式行为一致。
 
-<<<<<<< HEAD
-## 分级权限（V1.5）
-=======
-## 分级权限（V1.6）
->>>>>>> a582940 (Seriously, bro. Look V1.5 and V1.6, is that OK?)
+## 分级权限（V1.8）
 
 | 能力 | 无权限 | 普通权限 | 自动审查 | 完全权限 |
 | --- | --- | --- | --- | --- |
@@ -158,10 +154,10 @@ npm run dist:linux   # Debian / Ubuntu .deb（x64，需在 Linux 上运行）
 
 产物输出到 `dist/`。说明：
 
-- electron-builder 禁止在非 macOS 上构建 macOS 产物，DMG 还依赖 `hdiutil`；请使用 Mac 或仓库内置的 `macos-14` GitHub Actions。
+- electron-builder 禁止在非 macOS 上构建 macOS 产物，DMG 还依赖 `hdiutil`；请在 Mac 上运行，或使用下文的便携 zip 流程。
 - 在 Windows 上可执行 `npx electron-builder --linux dir --x64`，再运行 `python scripts/make-deb.py`，无需 `fpm` 也能生成合法的 Debian 包。
 - 在 Windows 上可用 `@electron/packager` 生成 arm64 `.app`，再用 `python scripts/make-mac-zip.py` 打成便携 zip；它不是 DMG，且未签名。
-- `.github/workflows/build.yml` 会在 GitHub Actions 上构建 Windows、macOS arm64 与 Linux 三平台产物。
+- 仓库未包含 CI 配置，三个平台的产物需要在对应系统上按上面的命令本地构建。
 
 ## 目录结构
 

@@ -485,7 +485,7 @@ async function requestOperationApproval({
   return { allow: user.allow, source: 'user', review, reason: user.reason };
 }
 
-function looksUnfinishedWork(result, toolLog) {
+function looksUnfinishedWork(result) {
   const text = String(result?.content || '').trim();
   if (result?.finishReason === 'length') return true;
   if (!text) return true;
@@ -1123,7 +1123,7 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
         useTools &&
         continuationCount < 2 &&
         step < maxSteps - 1 &&
-        looksUnfinishedWork(result, toolLog)
+        looksUnfinishedWork(result)
       ) {
         continuationCount += 1;
         if (result.content) {
