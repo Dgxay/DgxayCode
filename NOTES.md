@@ -1,7 +1,7 @@
 # DgxayCode 项目注意事项
 
-适用版本：**V1.7**\
-最后更新：2026-11-20  
+适用版本：**V1.8.1**\
+最后更新：2026-12-16
 配套文档：[README-zh.md](./README-zh.md)、[README.md](./README.md)
 
 本文汇总开发、调试、日常使用与打包发布全过程中容易踩坑的地方。开始改代码或分发安装包前，建议先通读第 3、4、10、11 节。
@@ -33,6 +33,7 @@
 | `src/renderer/js/squircle.js` | 连续曲率圆角（超椭圆 path 裁切，原生支持时自动让位） |
 | `src/renderer/js/streamfx.js` | 流式增量渲染 + 逐字高斯模糊入场 |
 | `src/renderer/js/typography.js` | 正文孤字保护（末尾两个字不拆行） |
+| `src/renderer/assets/fonts/` | 内置 Noto Sans / Noto Sans SC 变量字体与 OFL 许可证 |
 
 ---
 
@@ -279,13 +280,14 @@ DCB_HOME=/tmp/dcb-test npm start
 ## 10. 界面与代码约定
 
 - 视觉基线：**ChatGPT 网页版（未登录页）的实测令牌**，单一蓝色强调色 `#3566F0`；不要引入紫色、渐变或多种高饱和强调色。尺寸也照抄参考稿：侧边栏 260px、顶栏 61px、消息列 768px、输入框圆角 28px、用户气泡 22px。
-- **层级靠底色对比**：浅色画布 `#FCFCFC` + 白卡片；深色画布纯黑 `#000` + 卡片 `#212121`。大容器靠底色分层，不加描边和重阴影；只有输入框、菜单这类浮层用 1px `--line` 描边。
-- **主题**：默认深色，可在设置里切换为浅色 / 跟随系统；token 定义在 `:root` 与 `:root[data-theme='dark']` 两套里。深色下拉菜单、弹窗、卡片统一用 `--surface`（`#212121`），不要用白色浮层。新增颜色必须走 token，不要写死十六进制，否则深色模式会露出亮色斑块。
+- **层级靠底色对比**：浅色画布 `#FCFCFC` + `--surface` 浮层；深色画布纯黑 `#000` + `--surface` `#212121`。设置页分组与内层控件不画嵌套卡片框：分组直接铺在画布上，交互控件默认透明（与外层/画布同底色），悬停用 `--hover` 提亮；只有菜单、弹窗、输入框、终端等必要容器保留边界。
+- **主题**：默认深色，可在设置里切换为浅色 / 跟随系统；token 定义在 `:root` 与 `:root[data-theme='dark']` 两套里。深色菜单、弹窗等浮层统一用 `--surface`（`#212121`），不要用白色浮层。新增颜色必须走 token，不要写死十六进制，否则深色模式会露出亮色斑块。
 - **连续曲率圆角**：`squircle.js` 用超椭圆 path 裁切 `.composer`、`.bubble`、`.card`、`.menu`、`.modal` 等大圆角容器。被裁切元素的 `box-shadow` 会一起被裁掉，浮层阴影要放到父级 `filter: drop-shadow()`（`.menu-layer`、`.toast-layer`、`.modal-shell`、`.ob-wrap`）。可聚焦控件不做裁切，保留原生 outline。
-- **字体**：界面 14px、正文（`.md`）16px/26px、输入框 17px，全部走系统字体栈（`--font-ui`），不再给数字单独换等宽字形；只有代码块、路径等确实需要等宽的地方用 `--font-mono`。
-- 字体全部本地加载，不依赖网络；不要改成 Google Fonts 等远程字体（CSP 也会拦截）。
+- **字体**：所有可见文字（含代码块、路径、计时、键盘提示）统一使用内置 `Noto Sans`；`--font-ui` 与 `--font-mono` 都映射到 `'Noto Sans'`，数字用 `tabular-nums` 对齐。界面 14px、正文（`.md`）16px/26px、输入框 17px。
+- 字体资源位于 `src/renderer/assets/fonts/`：`NotoSans-Variable.ttf`（拉丁）与 `NotoSansSC-Variable.ttf`（中文）以 `unicode-range` 分区声明，`font-weight: 100 900`、`font-display: block`，附 `OFL-*.txt` 许可证。全部本地加载，不依赖系统安装或网络；不要改成 Google Fonts 等远程字体（CSP 也会拦截）。
 - CSP 为 `default-src 'self'`，禁止内联脚本与远程脚本；新增资源必须是本地文件。注意：CSP 的 `style-src` 允许内联样式，`squircle.js` 依赖这一点写 `clip-path`。
 - **壳层结构**：`.titlebar`（36px 拖拽条）→ `.workspace`（`.sidebar` + `.main`）→ `.chat-view`（绝对定位的 `.topbar` + `.messages` + `.composer-zone`）。`.messages` 用 `padding-top: 61px` 给浮层顶栏让位；空状态给 `.chat-view` 加 `.is-empty`，靠 `justify-content: center` 把「标题 + 输入框 + 建议胶囊」整体居中。
+- **设置入口与原地切换**：设置按钮 `#btnSettings` 固定在侧栏左下角 `.side-foot` 底部。点击后 `.main` 内隐藏 `#chatView`、显示 `#settingsView`（同一区域原地切换，不弹窗、不加第二列设置侧栏）；`#settingsView` 自身是滚动容器，顶部为返回按钮、标题、说明和横向 `#setNav`，下方为 `#setBody`。`closeSettings()` 恢复对话并清除按钮 `.active` / `aria-pressed`；`chat-changed` 会关闭设置。
 - **模式切换**：左上角 `#btnMode`（Chat / Work 下拉）是唯一入口；输入框工具条里的 `#modeHintBtn` 复用同一个菜单，只是锚点不同。菜单项带 `desc` 时由 `openMenu` 渲染成两行，不要再写第二套下拉。
 - 参考稿里没有对应功能的入口（图像、购物、插件、套餐、帮助、深度研究、登录）已删除，不要加回来。
 - 没有前端构建，也没有热更新；改完 HTML/CSS/JS 需要重新加载窗口（开发时可用开发者工具刷新）。
@@ -293,7 +295,7 @@ DCB_HOME=/tmp/dcb-test npm start
 - 新增按钮/菜单优先复用现有 `btn`、`menu`、`modal` 组件类，避免出现第二套视觉语言。弹窗结构是 `.modal-shell`（持有投影与宽度）包 `.modal`（被裁切的本体），改弹窗时两者都要顾到。
 - Markdown 渲染使用本地实现；不要直接把未转义的用户内容插入 `innerHTML`，新增渲染逻辑时保持转义。
 - 流式输出走 `streamfx.js`：按 Markdown 顶层块做增量更新，只给新增字符包 `.fx-ch`。不要改回“每帧重建整段 innerHTML”，那样每个字都会重复触发模糊动画，整段文字会一直发抖。
-- 思考框用 `.reasoning-fold` 的 `grid-template-rows: 0fr → 1fr` 展开，不要用 JS 量高度；计时数字用 `.rs-time`（等宽 + tabular-nums）。
+- 思考框用 `.reasoning-fold` 的 `grid-template-rows: 0fr → 1fr` 展开，不要用 JS 量高度；计时数字用 `.rs-time`（Noto Sans + tabular-nums）。
 - 正文孤字保护由 `typography.js` 完成：把末尾两个字包进 `.nw`（`white-space: nowrap`）。它假设元素内部是文本，不要在 `.nw` 里塞块级元素。
 - 窗口拖拽区与按钮区要区分 `-webkit-app-region: drag / no-drag`，否则按钮点不动或窗口拖不动。
 
@@ -312,14 +314,14 @@ DCB_HOME=/tmp/dcb-test npm start
 
 ### 11.1 版本号要改全
 
-版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V1.7` / `DgxayCode/1.7.0`）：
+版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V1.8.1` / `DgxayCode/1.8.1`）：
 
 - `package.json` → `version`
 - `package-lock.json` → 根 `version` 与 `packages[""].version`
-- `src/renderer/index.html` → 侧栏 `#setVersion`
-- `src/renderer/js/app.js` → `ver.textContent`
+- `src/renderer/index.html` → 侧栏 `#sideVersion`
+- `src/renderer/js/app.js` → `sideVer.textContent`
 - `src/renderer/js/settings.js` → 数据页版本行
-- `src/main/llm.js`、`src/main/oauth.js` → `User-Agent`
+- `src/main/llm.js`、`src/main/oauth.js`、`src/main/tools.js` → `User-Agent`
 - `README.md`、`README-zh.md` → 标题与版本章节
 - `scripts/make-deb.py` → 文档字符串中的示例文件名（实际文件名从 `package.json` 读取）
 

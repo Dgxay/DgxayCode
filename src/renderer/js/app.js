@@ -33,7 +33,7 @@ async function boot() {
   try {
     info = await window.dcb.init();
   } catch (err) {
-    document.body.innerHTML = `<div style="padding:40px;font-family:sans-serif">应用初始化失败：${escapeHtml(err.message)}</div>`;
+    document.body.innerHTML = `<div style="padding:40px;font-family:var(--font-ui)">应用初始化失败：${escapeHtml(err.message)}</div>`;
     return;
   }
 
@@ -163,10 +163,8 @@ function applyConfigUI() {
   if (kbd) kbd.textContent = config.shortcuts?.newChat || '';
   const kbdSet = $('#kbdSettings');
   if (kbdSet) kbdSet.textContent = config.shortcuts?.settings || '';
-  const ver = $('#setVersion');
-  if (ver && state.info) ver.textContent = 'V1.7';
   const sideVer = $('#sideVersion');
-  if (sideVer && state.info) sideVer.textContent = `V1.7`;
+  if (sideVer && state.info) sideVer.textContent = 'V1.8.1';
 
   // 自动审查模式只在已配置审查模型时可用，移除配置后回落到普通权限
   if (config.ui?.permission === 'auto' && !hasReviewModel() && !autoFallbackPending) {
@@ -193,7 +191,6 @@ function openModeMenu(anchor) {
     onClose: () => {
       button?.classList.remove('open');
       button?.setAttribute('aria-expanded', 'false');
-      $('#suggestChip')?.setAttribute('aria-expanded', 'false');
     },
     items: [
       {

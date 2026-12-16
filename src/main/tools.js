@@ -89,7 +89,7 @@ const DEFINITIONS = {
     function: {
       name: 'run_command',
       description:
-        'Run a shell command on the user machine and return stdout/stderr. Only available in full-permission mode.',
+        'Run a shell command on the user machine and return stdout/stderr. Available in normal, auto-review and full permission modes; in normal and auto-review the call must be approved before it runs.',
       parameters: {
         type: 'object',
         properties: {
@@ -249,8 +249,8 @@ async function execute(name, args, ctx) {
     if (typeof ctx.requestApproval !== 'function') {
       throw new Error('当前权限缺少授权回调，已阻止该操作');
     }
-    const allowed = await ctx.requestApproval({ name, args });
-    if (!allowed) throw new Error('用户拒绝了该操作，请勿重试');
+    const approved = await ctx.requestApproval({ name, args });
+    if (!approved) throw new Error('用户拒绝了该操作，请勿重试');
   }
 
   switch (name) {
@@ -335,7 +335,7 @@ async function execute(name, args, ctx) {
       try {
         const res = await fetch(url, {
           method: (args.method || 'GET').toUpperCase(),
-          headers: { 'User-Agent': 'Mozilla/5.0 DgxayCode/1.7.0', ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
+          headers: { 'User-Agent': 'Mozilla/5.0 DgxayCode/1.8.1', ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
           body: args.body || undefined,
           signal: controller.signal
         });

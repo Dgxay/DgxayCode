@@ -384,7 +384,8 @@ export function openSuggestionMenu(anchor) {
   });
 }
 
-function messageHtml(msg) {  if (msg.role === 'terminal') return terminalHtml(msg);
+function messageHtml(msg) {
+  if (msg.role === 'terminal') return terminalHtml(msg);
   if (msg.role === 'user') {
     return `
       <div class="msg user" data-id="${msg._id}">

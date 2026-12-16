@@ -53,7 +53,11 @@ export function openSettings(tab = 'providers') {
   state.settingsOpen = true;
   $('#settingsView').hidden = false;
   $('#chatView').hidden = true;
+  const trigger = $('#btnSettings');
+  trigger?.classList.add('active');
+  trigger?.setAttribute('aria-pressed', 'true');
   renderTab(tab);
+  $('#settingsView').scrollTop = 0;
 }
 
 export function closeSettings() {
@@ -61,6 +65,9 @@ export function closeSettings() {
   state.settingsOpen = false;
   $('#settingsView').hidden = true;
   $('#chatView').hidden = false;
+  const trigger = $('#btnSettings');
+  trigger?.classList.remove('active');
+  trigger?.setAttribute('aria-pressed', 'false');
   refreshConfig();
   $('#input')?.focus();
 }
@@ -82,7 +89,10 @@ function scheduleConfigRender() {
 export function initSettings() {
   $('#setBack').addEventListener('click', closeSettings);
   $$('#setNav button').forEach((btn) => {
-    btn.addEventListener('click', () => renderTab(btn.dataset.tab));
+    btn.addEventListener('click', () => {
+      renderTab(btn.dataset.tab);
+      $('#settingsView').scrollTop = 0;
+    });
   });
   on('open-settings', (event) => openSettings(event.detail?.tab || 'providers'));
   on('chat-changed', () => {
@@ -118,7 +128,11 @@ function renderTab(tab) {
   if (!TABS[tab]) tab = 'providers';
   currentTab = tab;
   state.settingsTab = tab;
-  $$('#setNav button').forEach((btn) => btn.classList.toggle('active', btn.dataset.tab === tab));
+  $$('#setNav button').forEach((btn) => {
+    const active = btn.dataset.tab === tab;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-current', active ? 'page' : 'false');
+  });
   $('#setTitle').textContent = TABS[tab].title;
   $('#setDesc').textContent = TABS[tab].desc;
 
@@ -153,7 +167,7 @@ function renderProviders() {
         <div class="card-head">
           <div style="min-width:0">
             <div class="card-title">
-              <span class="provider-dot" style="${isActive ? '' : 'background:#c9c2b6'}"></span>
+              <span class="provider-dot" style="${isActive ? '' : 'background:var(--line-strong)'}"></span>
               ${escapeHtml(provider.name || '未命名供应商')}
               <span class="protocol-badge">${escapeHtml(protocolMeta(provider.protocol).short)}</span>
               ${providerIndex === 0 && list.length > 1 ? '<span class="protocol-badge">默认</span>' : ''}
@@ -998,7 +1012,7 @@ function renderGeneral() {
       <div class="set-row">
         <div>
           <div class="sr-title">外观</div>
-          <div class="sr-desc">深色模式不使用纯黑底色，字重也会随之轻一档</div>
+          <div class="sr-desc">深色模式为纯黑画布，字重会随之轻一档</div>
         </div>
         <div class="sr-control">
           <div class="segmented" id="setTheme" role="radiogroup" aria-label="外观">
@@ -1364,7 +1378,7 @@ function renderData() {
         </div>
       </div>
       <div class="kv-list">
-        <dt>版本</dt><dd>V1.7</dd>
+        <dt>版本</dt><dd>V1.8.1</dd>
         <dt>运行环境</dt><dd>Electron · ${escapeHtml(info.platform || 'win32')}</dd>
         <dt>接口协议</dt><dd>ChatCompletions · Anthropic Messages · Responses</dd>
         <dt>配置文件</dt><dd>~/.dcb/config.json</dd>

@@ -39,11 +39,6 @@
             <span>新聊天</span>
             <kbd id="kbdNewChat">Ctrl N</kbd>
           </button>
-          <button class="nav-row" id="btnSettings">
-            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
-            <span>设置</span>
-            <kbd id="kbdSettings">Ctrl ,</kbd>
-          </button>
         </nav>
 
         <div class="side-heading"><span>对话</span><span class="side-count" id="chatCount"></span></div>
@@ -54,8 +49,15 @@
         </div>
 
         <div class="side-foot">
-          <span class="sf-name">DgxayCode</span>
-          <span class="sf-version" id="sideVersion">V1.7</span>
+          <div class="side-brand">
+            <span class="sf-name">DgxayCode</span>
+            <span class="sf-version" id="sideVersion">V1.8.1</span>
+          </div>
+          <button class="nav-row side-settings" id="btnSettings" type="button" aria-pressed="false" title="打开设置">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
+            <span>设置</span>
+            <kbd id="kbdSettings">Ctrl ,</kbd>
+          </button>
         </div>
       </aside>
 
@@ -154,46 +156,41 @@
         </section>
 
         <section class="settings-view" id="settingsView" hidden>
-          <div class="set-side">
-            <button class="set-back" id="setBack">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6" /></svg>
+          <header class="set-head">
+            <button class="set-back" id="setBack" type="button">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 6l-6 6 6 6" /></svg>
               返回对话
             </button>
-            <nav class="set-nav" id="setNav">
-              <button data-tab="providers" class="active">
+            <h1 id="setTitle">供应商与模型</h1>
+            <p id="setDesc"></p>
+            <nav class="set-nav" id="setNav" aria-label="设置选项">
+              <button type="button" data-tab="providers" class="active">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h10M4 17h7" /></svg>
                 供应商与模型
               </button>
-              <button data-tab="oauth">
+              <button type="button" data-tab="oauth">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.1 0l2-2a5 5 0 0 0-7.1-7.1L10.5 5.4" /><path d="M14 11a5 5 0 0 0-7.1 0l-2 2A5 5 0 0 0 12 20.1l1.5-1.5" /></svg>
                 账户连接
               </button>
-              <button data-tab="shortcuts">
+              <button type="button" data-tab="shortcuts">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2.5" /><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h8" /></svg>
                 快捷键
               </button>
-              <button data-tab="mcp">
+              <button type="button" data-tab="mcp">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M9 7V4.5M15 7V4.5" /><rect x="5" y="7" width="14" height="12" rx="3" /><path d="M9.5 12h5M12 9.5v5" /></svg>
                 MCP
               </button>
-              <button data-tab="general">
+              <button type="button" data-tab="general">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2.2" /><circle cx="8" cy="17" r="2.2" /></svg>
                 通用
               </button>
-              <button data-tab="data">
+              <button type="button" data-tab="data">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6" /><path d="M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3" /></svg>
                 数据与关于
               </button>
             </nav>
-            <div class="set-side-foot">DgxayCode <span id="setVersion">V1.7</span></div>
-          </div>
-          <div class="set-main">
-            <header class="set-head">
-              <h1 id="setTitle">供应商与模型</h1>
-              <p id="setDesc"></p>
-            </header>
-            <div class="set-body" id="setBody"></div>
-          </div>
+          </header>
+          <div class="set-body" id="setBody"></div>
         </section>
       </main>
     </div>

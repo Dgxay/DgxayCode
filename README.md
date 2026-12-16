@@ -1,4 +1,4 @@
-# DgxayCode V1.7
+# DgxayCode V1.8.1
 A clean, local-first multi-model AI desktop workspace built with Electron. Chat with any supported provider, hand file and terminal work to the model under a reviewed permission system, and keep full control over what runs on your machine.
 
 ## Highlights
@@ -11,7 +11,7 @@ A clean, local-first multi-model AI desktop workspace built with Electron. Chat 
 - **MCP management** — a Settings → MCP page to add, start, stop and inspect MCP servers. The model can install a server configuration for you with the `install_mcp_server` tool.
 - **Per-provider review model** — each provider can nominate its own safety reviewer; providers without one fall back to the first (default) provider's reviewer.
 - **OAuth account connections** — Settings → Accounts connects OpenAI, Anthropic, xAI and Google with PKCE (manual code where required).
-- **Interface and motion** — a ChatGPT-web layout (260px sidebar, 61px top bar, 768px message column, 28px composer radius) with a Chat / Work dropdown at the top-left of the sidebar; light, dark or follow-system themes, dark using a pure black canvas with #212121 overlays; streamed characters resolve out of a gaussian blur, and the thinking panel opens with a self-sizing grid transition.
+- **Interface and motion** — a ChatGPT-web layout (260px sidebar, 61px top bar, 768px message column, 28px composer radius) with a Chat / Work dropdown at the top-left of the sidebar; all visible text uses bundled Noto Sans fonts; the Settings entry stays fixed at the bottom-left and switches the conversation area in place to settings options; light, dark or follow-system themes, dark using a pure black canvas with #212121 overlays; streamed characters resolve out of a gaussian blur, and the thinking panel opens with a self-sizing grid transition.
 - **Local-first** — configuration, conversations, OAuth tokens and MCP definitions stay in `~/.dcb`.
 
 ## Protocols
@@ -24,11 +24,7 @@ A clean, local-first multi-model AI desktop workspace built with Electron. Chat 
 
 Base URL can be a bare host (`https://api.anthropic.com`), a versioned root (`https://api.openai.com/v1`) or a full endpoint. Tool calls are converted per protocol, so Work mode behaves the same across all three.
 
-<<<<<<< HEAD
-## Permission model (V1.5)
-=======
-## Permission model (V1.6)
->>>>>>> a582940 (Seriously, bro. Look V1.5 and V1.6, is that OK?)
+## Permission model (V1.8.1)
 
 | Capability | None | Normal | Auto-review | Full |
 | --- | --- | --- | --- | --- |
@@ -159,10 +155,10 @@ npm run dist:linux   # Debian / Ubuntu .deb (x64, run on Linux)
 
 Outputs go to `dist/`. Notes:
 
-- macOS packaging is blocked on non-macOS hosts by electron-builder; DMG creation also needs `hdiutil`. Use a Mac or the included `macos-14` GitHub Actions job.
+- macOS packaging is blocked on non-macOS hosts by electron-builder; DMG creation also needs `hdiutil`. Use a Mac, or build the portable `.app` zip described below.
 - On Windows, `npx electron-builder --linux dir --x64` plus `python scripts/make-deb.py` produces a valid Debian package without `fpm`.
 - On Windows, a portable arm64 `.app` zip can be assembled with `@electron/packager` and `python scripts/make-mac-zip.py`; it is not a DMG and is unsigned.
-- `.github/workflows/build.yml` builds Windows, macOS arm64 and Linux packages on GitHub Actions.
+- The repository ships no CI configuration; build each platform locally with the commands above.
 
 ## Project layout
 

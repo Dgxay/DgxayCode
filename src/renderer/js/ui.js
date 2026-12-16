@@ -385,14 +385,15 @@ export function matchesAccel(event, accel) {
   if (!parts.length) return false;
   const key = parts[parts.length - 1];
   const mods = new Set(parts.slice(0, -1).map((m) => m.toLowerCase()));
-  const wantCtrl =
-    mods.has('ctrl') || mods.has('cmdorctrl') || mods.has('commandorcontrol') || (IS_MAC && !mods.has('meta'));
-  const wantMeta = mods.has('meta') || mods.has('cmd');
+  const hasCtrl = mods.has('ctrl') || mods.has('cmdorctrl') || mods.has('commandorcontrol');
+  const hasMeta = mods.has('meta') || mods.has('cmd');
+  const wantCtrl = !IS_MAC && hasCtrl;
+  const wantMeta = hasMeta || (IS_MAC && hasCtrl);
   const wantAlt = mods.has('alt');
   const wantShift = mods.has('shift');
 
-  if (Boolean(event.ctrlKey) !== (wantCtrl && !IS_MAC)) return false;
-  if (Boolean(event.metaKey) !== (wantMeta || wantCtrl)) return false;
+  if (Boolean(event.ctrlKey) !== wantCtrl) return false;
+  if (Boolean(event.metaKey) !== wantMeta) return false;
   if (Boolean(event.altKey) !== wantAlt) return false;
   if (Boolean(event.shiftKey) !== wantShift) return false;
 
