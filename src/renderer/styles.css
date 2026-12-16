@@ -116,34 +116,34 @@
   --ease-soft: cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
-/* 深色：纯黑画布 + #212121 卡片，与 ChatGPT 深色令牌一致 */
+/* 深色：不使用纯黑，以 1%～3% 明度的微对比色阶拉开层级 */
 :root[data-theme='dark'] {
   color-scheme: dark;
 
-  --l0: #000000;
-  --l1: #212121;
-  --l2: #1a1a1a;
-  --l3: #303030;
-  --l4: #3a3a3a;
+  --l0: #191a1c;
+  --l1: #1f2124;
+  --l2: #151618;
+  --l3: #232428;
+  --l4: #282a2e;
 
   --canvas: var(--l0);
   --bg: var(--l0);
   --sidebar: var(--l0);
   --surface: var(--l1);
-  --surface-2: var(--l2);
+  --surface-2: #1d1e21;
   --surface-muted: var(--l3);
   --surface-hover: var(--l4);
 
-  --line: rgba(255, 255, 255, 0.15);
-  --line-strong: rgba(255, 255, 255, 0.22);
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.13);
   --border: var(--line);
   --border-strong: var(--line-strong);
-  --hover: rgba(255, 255, 255, 0.08);
-  --active: rgba(255, 255, 255, 0.12);
+  --hover: rgba(255, 255, 255, 0.05);
+  --active: rgba(255, 255, 255, 0.09);
 
-  --text: #ffffff;
-  --text-2: #cdcdcd;
-  --text-3: #9b9b9b;
+  --text: #e8e8e4;
+  --text-2: #a5a7a4;
+  --text-3: #787a7d;
 
   --blue: #3566f0;
   --blue-strong: #2a55d4;
@@ -168,17 +168,17 @@
   --accent-soft: color-mix(in srgb, var(--accent) 24%, transparent);
   --accent-tint: color-mix(in srgb, var(--accent) 12%, transparent);
 
-  --user-bubble-bg: #020562;
+  --user-bubble-bg: #1e2a55;
   --user-bubble-text: #dae6fd;
-  --composer-bg: #212121;
-  --composer-border: rgba(255, 255, 255, 0.06);
-  --btn-primary-bg: #ffffff;
-  --btn-primary-text: #0d0d0d;
+  --composer-bg: var(--surface);
+  --composer-border: rgba(255, 255, 255, 0.07);
+  --btn-primary-bg: #e8e8e4;
+  --btn-primary-text: #17181a;
 
-  --drop-sm: 0 1px 2px rgba(0, 0, 0, 0.5);
-  --drop-md: 0 12px 36px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
-  --drop-lg: 0 24px 60px rgba(0, 0, 0, 0.62);
-  --shadow-md: 0 12px 36px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --drop-sm: 0 1px 2px rgba(6, 7, 9, 0.4);
+  --drop-md: 0 18px 40px rgba(6, 7, 9, 0.55);
+  --drop-lg: 0 34px 80px rgba(6, 7, 9, 0.62);
+  --shadow-md: 0 10px 30px -16px rgba(6, 7, 9, 0.6);
 
   /* 字重整体下调 40 */
   --fw-1: 360;
@@ -391,7 +391,9 @@ body.platform-darwin .titlebar {
 .workspace {
   flex: 1;
   display: flex;
+  gap: 8px;
   min-height: 0;
+  padding: 0 8px 8px 0;
 }
 
 .sidebar {
@@ -400,16 +402,20 @@ body.platform-darwin .titlebar {
   background: var(--bg);
   display: flex;
   flex-direction: column;
-  padding: 0 6px 8px;
+  padding: 0 6px 0;
   min-height: 0;
   transition: background 0.28s var(--ease-soft);
 }
 
+/* 历史对话 / 设置共用的主面板：铺在基础画布上的单一可见外层框 */
 .main {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
-  background: var(--bg);
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--surface);
   transition: background 0.28s var(--ease-soft);
 }
 
@@ -664,7 +670,7 @@ body.platform-darwin .titlebar {
   align-items: center;
   gap: 12px;
   padding: 8px 16px;
-  background: color-mix(in oklab, var(--bg) 92%, transparent);
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
   backdrop-filter: blur(10px);
 }
 .topbar-left,
@@ -965,10 +971,9 @@ body.platform-darwin .titlebar {
   text-underline-offset: 2px;
 }
 .md code {
-  font-size: 0.88em;
-  background: var(--surface-muted);
-  border-radius: 4px;
-  padding: 1px 5px;
+  font-size: 0.92em;
+  color: var(--accent-ink);
+  font-weight: var(--fw-3);
 }
 .md table {
   width: 100%;
@@ -985,7 +990,7 @@ body.platform-darwin .titlebar {
 .md th {
   font-weight: var(--fw-5);
   color: var(--text-2);
-  background: var(--surface-2);
+  background: transparent;
 }
 .md td:first-child,
 .md th:first-child {
@@ -998,9 +1003,9 @@ body.platform-darwin .titlebar {
 
 .code-block {
   margin: 12px 0;
-  border-radius: 10px;
+  border-radius: 0;
   overflow: hidden;
-  background: var(--surface-2);
+  background: transparent;
 }
 .code-head {
   display: flex;
@@ -1050,8 +1055,8 @@ body.platform-darwin .titlebar {
   transition: background 0.16s ease, color 0.16s ease;
 }
 .reasoning-summary:hover {
-  background: var(--surface-2);
-  color: var(--text-2);
+  background: var(--hover);
+  color: var(--text);
 }
 .rs-caret {
   width: 0;
@@ -1111,9 +1116,8 @@ body.platform-darwin .titlebar {
 }
 .reasoning-body {
   margin-top: 6px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  background: var(--surface-2);
+  padding: 8px 0 4px 12px;
+  background: transparent;
   font-size: 11.9px;
   line-height: 1.72;
   color: var(--text-2);
@@ -1138,9 +1142,14 @@ body.platform-darwin .titlebar {
   max-width: 100%;
   padding: 5px 9px;
   border-radius: 8px;
-  background: var(--surface-2);
+  background: transparent;
   font-size: 12.5px;
   color: var(--text-2);
+  transition: background 0.14s ease, color 0.14s ease;
+}
+.tool-item:hover {
+  background: var(--hover);
+  color: var(--text);
 }
 .ti-icon {
   width: 13px;
@@ -1195,13 +1204,14 @@ body.platform-darwin .titlebar {
   max-width: 100%;
   padding: 5px 8px;
   border-radius: 7px;
-  background: var(--surface-2);
+  background: transparent;
   font-size: 11px;
   color: var(--text-2);
-  transition: background 0.14s ease;
+  transition: background 0.14s ease, color 0.14s ease;
 }
 .file-chip:hover {
-  background: var(--surface-muted);
+  background: var(--hover);
+  color: var(--text);
 }
 .file-chip svg {
   width: 12px;
@@ -1220,7 +1230,7 @@ body.platform-darwin .titlebar {
   flex: 0 0 auto;
   position: relative;
   padding: 4px 24px 8px;
-  background: var(--bg);
+  background: var(--surface);
   transition: background 0.28s var(--ease-soft);
 }
 /* 消息滚到输入框下方时淡出，避免文字被硬边切断 */
@@ -1231,7 +1241,7 @@ body.platform-darwin .titlebar {
   right: 0;
   bottom: 100%;
   height: 36px;
-  background: linear-gradient(to bottom, transparent, var(--bg) 72%);
+  background: linear-gradient(to bottom, transparent, var(--surface) 72%);
   pointer-events: none;
 }
 .chat-view.is-empty .composer-zone::before {
@@ -1270,7 +1280,11 @@ body.platform-darwin .titlebar {
   transition: background 0.26s var(--ease-soft), border-color 0.26s var(--ease-soft),
     box-shadow 0.26s var(--ease-soft);
 }
+.composer:hover {
+  background: var(--hover);
+}
 .composer:focus-within {
+  background: var(--hover);
   border-color: color-mix(in srgb, var(--text) 24%, transparent);
   box-shadow:
     0 0 0 1px color-mix(in srgb, var(--text) 5%, transparent),
@@ -2136,10 +2150,8 @@ body[data-mode='chat'] .tool-pill .dot {
   line-height: 1.65;
 }
 .slash-empty code {
-  font-size: 10.2px;
-  background: var(--surface-muted);
-  padding: 1px 4px;
-  border-radius: 4px;
+  font-size: 10.4px;
+  color: var(--accent-ink);
 }
 
 /* ---------------- buttons & forms ---------------- */
@@ -2623,8 +2635,7 @@ input[type='range']:active::-webkit-slider-thumb {
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  background: var(--bg);
-  transition: background 0.28s var(--ease-soft);
+  background: transparent;
 }
 .set-head {
   max-width: 780px;
@@ -3130,10 +3141,9 @@ input[type='range']:active::-webkit-slider-thumb {
   flex: 0 0 auto;
 }
 .mcp-log {
-  margin-top: 8px;
-  background: var(--surface-2);
-  border-radius: 8px;
-  padding: 9px 10px;
+  margin-top: 4px;
+  background: transparent;
+  padding: 6px 0 2px;
   max-height: 190px;
   overflow: auto;
   color: var(--text-2);
@@ -3152,10 +3162,8 @@ input[type='range']:active::-webkit-slider-thumb {
   margin: 5px 0 0;
 }
 .mcp-hint code {
-  font-size: 9.8px;
-  background: var(--surface-muted);
-  border-radius: 4px;
-  padding: 1px 4px;
+  font-size: 10px;
+  color: var(--text-2);
 }
 
 .kv-list {
@@ -3565,87 +3573,84 @@ input[type='range']:active::-webkit-slider-thumb {
   max-width: 100%;
 }
 .term-card {
-  background: #16171a;
-  border-radius: 12px;
-  overflow: hidden;
+  background: transparent;
+  overflow: visible;
 }
 .term-head {
   display: flex;
   align-items: center;
   gap: 7px;
-  padding: 7px 11px;
-  background: transparent;
-  font-size: 10px;
-  color: #9b9da2;
+  padding: 7px 0;
+  font-size: 10.4px;
+  color: var(--text-3);
 }
 .term-dot {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: #5f6167;
+  background: var(--text-3);
   flex: 0 0 7px;
 }
 .term-dot.red {
-  background: #ff6b5e;
+  background: var(--danger);
 }
 .term-dot.amber {
-  background: #f5b955;
+  background: var(--amber);
 }
 .term-dot.green {
-  background: #4cd18d;
+  background: var(--mint);
 }
 .term-title {
-  color: #e8e8e4;
+  color: var(--text);
   font-weight: var(--fw-4);
 }
 .term-cwd {
-  color: #7f8188;
+  color: var(--text-3);
   margin-left: auto;
   max-width: 45%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--font-mono);
-  font-size: 9.2px;
+  font-size: 9.8px;
 }
 .term-status {
-  font-size: 9.6px;
-  color: #b4b6bc;
-  background: transparent;
+  font-size: 10px;
+  color: var(--text-2);
   padding: 0;
 }
 .term-status.running {
-  color: #8ee0bd;
+  color: var(--mint-strong);
 }
 .term-status.error {
-  color: #ff9d94;
+  color: var(--danger);
 }
 .term-abort {
-  color: #ffb0a8;
-  font-size: 9.4px;
+  color: var(--danger);
+  font-size: 10px;
   padding: 1px 6px;
   border-radius: 4px;
   transition: background 0.14s ease;
 }
 .term-abort:hover {
-  background: rgba(255, 107, 94, 0.14);
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
 }
 .term-body {
-  padding: 10px 13px 12px;
+  padding: 2px 0 8px;
   font-family: var(--font-mono);
   font-size: 12px;
   line-height: 1.65;
-  color: #e4e4df;
+  color: var(--text);
   max-height: 330px;
   overflow: auto;
 }
 .term-cmdline {
-  color: #f1f1ec;
+  color: var(--text);
   white-space: pre-wrap;
   word-break: break-all;
 }
 .term-prompt {
-  color: #6ee7a8;
+  color: var(--mint-strong);
   margin-right: 6px;
   user-select: none;
 }
@@ -3653,29 +3658,29 @@ input[type='range']:active::-webkit-slider-thumb {
   margin: 5px 0 0;
   white-space: pre-wrap;
   word-break: break-word;
-  color: #d2d3ce;
+  color: var(--text-2);
   font: inherit;
 }
 .term-stderr {
-  color: #ff9d94;
+  color: var(--danger);
 }
 .term-cursor::after {
   content: '';
   display: inline-block;
   width: 6px;
   height: 11px;
-  background: #8ee0bd;
+  background: var(--mint);
   margin-left: 3px;
   vertical-align: -1px;
   animation: blink 1s steps(2, start) infinite;
 }
 .term-review-note {
-  padding: 2px 13px 9px;
-  font-size: 10.4px;
-  color: #a3a5aa;
+  padding: 2px 0 8px;
+  font-size: 10.6px;
+  color: var(--text-3);
 }
 .term-review-note b {
-  color: #d5d6d1;
+  color: var(--text-2);
   font-weight: var(--fw-4);
 }
 

@@ -539,7 +539,7 @@ function terminalHtml(msg) {
       }</div>`
     : '';
   const err = msg.error
-    ? `<div class="term-review-note" style="color:#ff9b8e">${escapeHtml(msg.error)}</div>`
+    ? `<div class="term-review-note" style="color:var(--danger)">${escapeHtml(msg.error)}</div>`
     : '';
   return `
     <div class="msg terminal" data-id="${msg._id}">

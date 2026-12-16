@@ -1012,7 +1012,7 @@ function renderGeneral() {
       <div class="set-row">
         <div>
           <div class="sr-title">外观</div>
-          <div class="sr-desc">深色模式为纯黑画布，字重会随之轻一档</div>
+          <div class="sr-desc">深色模式不使用纯黑底色，字重会随之轻一档</div>
         </div>
         <div class="sr-control">
           <div class="segmented" id="setTheme" role="radiogroup" aria-label="外观">

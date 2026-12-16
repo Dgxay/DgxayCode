@@ -280,13 +280,13 @@ DCB_HOME=/tmp/dcb-test npm start
 ## 10. 界面与代码约定
 
 - 视觉基线：**ChatGPT 网页版（未登录页）的实测令牌**，单一蓝色强调色 `#3566F0`；不要引入紫色、渐变或多种高饱和强调色。尺寸也照抄参考稿：侧边栏 260px、顶栏 61px、消息列 768px、输入框圆角 28px、用户气泡 22px。
-- **层级靠底色对比**：浅色画布 `#FCFCFC` + `--surface` 浮层；深色画布纯黑 `#000` + `--surface` `#212121`。设置页分组与内层控件不画嵌套卡片框：分组直接铺在画布上，交互控件默认透明（与外层/画布同底色），悬停用 `--hover` 提亮；只有菜单、弹窗、输入框、终端等必要容器保留边界。
-- **主题**：默认深色，可在设置里切换为浅色 / 跟随系统；token 定义在 `:root` 与 `:root[data-theme='dark']` 两套里。深色菜单、弹窗等浮层统一用 `--surface`（`#212121`），不要用白色浮层。新增颜色必须走 token，不要写死十六进制，否则深色模式会露出亮色斑块。
+- **层级靠底色对比**：浅色画布 `#FCFCFC` + `--surface` 浮层；深色不使用纯黑，基础画布 `#191a1c`，依次用 `--surface` `#1f2124`、`--surface-2` `#1d1e21`、`--surface-muted` `#232428`、`--surface-hover` `#282a2e` 的 1%～3% 微对比色阶分层。历史对话/设置区是一块独立的圆角主面板（`.main`，底色 `--surface`，四周留 8px 画布间距），这是唯一的外层可见框；设置分组、消息内的代码/工具/终端/日志/思考块都直接铺在面板上，不再套第二层底色框。交互控件默认与面板同底色，悬停/聚焦用 `--hover` 或 `--active` 提亮；只有菜单、弹窗、输入框等必要浮层保留边界。
+- **主题**：默认深色，可在设置里切换为浅色 / 跟随系统；token 定义在 `:root` 与 `:root[data-theme='dark']` 两套里。深色菜单、弹窗等浮层统一用 `--surface`（`#1f2124`），不要用白色浮层；禁止把深色画布改回 `#000000`。新增颜色必须走 token，不要写死十六进制，否则深色模式会露出亮色斑块。
 - **连续曲率圆角**：`squircle.js` 用超椭圆 path 裁切 `.composer`、`.bubble`、`.card`、`.menu`、`.modal` 等大圆角容器。被裁切元素的 `box-shadow` 会一起被裁掉，浮层阴影要放到父级 `filter: drop-shadow()`（`.menu-layer`、`.toast-layer`、`.modal-shell`、`.ob-wrap`）。可聚焦控件不做裁切，保留原生 outline。
 - **字体**：所有可见文字（含代码块、路径、计时、键盘提示）统一使用内置 `Noto Sans`；`--font-ui` 与 `--font-mono` 都映射到 `'Noto Sans'`，数字用 `tabular-nums` 对齐。界面 14px、正文（`.md`）16px/26px、输入框 17px。
 - 字体资源位于 `src/renderer/assets/fonts/`：`NotoSans-Variable.ttf`（拉丁）与 `NotoSansSC-Variable.ttf`（中文）以 `unicode-range` 分区声明，`font-weight: 100 900`、`font-display: block`，附 `OFL-*.txt` 许可证。全部本地加载，不依赖系统安装或网络；不要改成 Google Fonts 等远程字体（CSP 也会拦截）。
 - CSP 为 `default-src 'self'`，禁止内联脚本与远程脚本；新增资源必须是本地文件。注意：CSP 的 `style-src` 允许内联样式，`squircle.js` 依赖这一点写 `clip-path`。
-- **壳层结构**：`.titlebar`（36px 拖拽条）→ `.workspace`（`.sidebar` + `.main`）→ `.chat-view`（绝对定位的 `.topbar` + `.messages` + `.composer-zone`）。`.messages` 用 `padding-top: 61px` 给浮层顶栏让位；空状态给 `.chat-view` 加 `.is-empty`，靠 `justify-content: center` 把「标题 + 输入框 + 建议胶囊」整体居中。
+- **壳层结构**：`.titlebar`（36px 拖拽条）→ `.workspace`（`padding: 0 8px 8px 0; gap: 8px`，左侧 `.sidebar` + 右侧 `.main` 圆角主面板）→ `.chat-view`（绝对定位的 `.topbar` + `.messages` + `.composer-zone`）。顶栏、输入区、设置页背景都跟随主面板 `--surface`，不要再写成画布 `--bg`；`.messages` 用 `padding-top: 61px` 给浮层顶栏让位；空状态给 `.chat-view` 加 `.is-empty`，靠 `justify-content: center` 把「标题 + 输入框 + 建议胶囊」整体居中。
 - **设置入口与原地切换**：设置按钮 `#btnSettings` 固定在侧栏左下角 `.side-foot` 底部。点击后 `.main` 内隐藏 `#chatView`、显示 `#settingsView`（同一区域原地切换，不弹窗、不加第二列设置侧栏）；`#settingsView` 自身是滚动容器，顶部为返回按钮、标题、说明和横向 `#setNav`，下方为 `#setBody`。`closeSettings()` 恢复对话并清除按钮 `.active` / `aria-pressed`；`chat-changed` 会关闭设置。
 - **模式切换**：左上角 `#btnMode`（Chat / Work 下拉）是唯一入口；输入框工具条里的 `#modeHintBtn` 复用同一个菜单，只是锚点不同。菜单项带 `desc` 时由 `openMenu` 渲染成两行，不要再写第二套下拉。
 - 参考稿里没有对应功能的入口（图像、购物、插件、套餐、帮助、深度研究、登录）已删除，不要加回来。
