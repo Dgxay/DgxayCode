@@ -91,18 +91,21 @@ D:/DgxayCodeForAndroid
 ```bash
 # 方式一：命令行使用 Gradle Wrapper（首次会下载 Gradle 8.7）
 ./gradlew assembleDebug
+./gradlew assembleRelease
 
 # 方式二：本机已有 Gradle 8.7
 gradle assembleDebug
+gradle assembleRelease
 
 # 产物
 app/build/outputs/apk/debug/app-debug.apk
+app/build/outputs/apk/release/app-release.apk   # 使用 signing/ 下证书签名，可直接安装
 ```
 
 - 本机 `local.properties` 当前指向临时工具链 `D:\android-toolchain\sdk`；在其他机器上请改为自己的 Android SDK 路径，或使用 Android Studio 打开本目录。
-- 已在 `D:/DgxayCodeForAndroid` 下用 JDK 17 + Android SDK 34 + Gradle 8.7 实际执行 `assembleDebug` 成功，APK 约 13 MB（debug 签名，可直接安装测试）。
-- 装包：`adb install -r dist/DgxayCode-Android-1.8.1-debug.apk`，或把 APK 传到手机点击安装。
-- 正式发布需自备签名证书并配置 `signingConfigs`；当前 release 构建未签名。
+- 已在 `D:/DgxayCodeForAndroid` 下用 JDK 17 + Android SDK 34 + Gradle 8.7 实际执行 `assembleDebug` 与 `assembleRelease` 成功，APK 均约 13 MB。
+- Release 签名：`app/build.gradle` 会读取 `signing/keystore.properties`（字段 `storeFile/storePassword/keyAlias/keyPassword`），证书为本地生成的 `signing/dgxaycode-release.jks`（RSA 2048，别名 `dgxaycode`，有效期 10000 天，APK 采用 v2 签名方案）；`signing/` 已加入 `.gitignore`，**请妥善备份该 jks 与密码，后续升级必须使用同一证书**，正式对外分发建议替换为你自己的正式证书。缺少 `signing/keystore.properties` 时 release 产物为未签名包。
+- Debug 装包：`adb install -r dist/DgxayCode-Android-1.8.1-debug.apk`；Release 装包：`adb install -r dist/DgxayCode-Android-1.8.1-release.apk`（与 debug 签名不同，从 debug 切换需先卸载 debug 版；卸载会清除应用私有 `.dcb` 数据）。
 
 ---
 

@@ -16,3 +16,6 @@ build/
 app/build/
 *.iml
 .idea/
+
+# 本地发布签名（勿提交）
+signing/
