@@ -45,6 +45,7 @@ contextBridge.exposeInMainWorld('dcb', {
   mcpRemove: (id) => ipcRenderer.invoke('mcp:remove', id),
   mcpStart: (id) => ipcRenderer.invoke('mcp:start', id),
   mcpStop: (id) => ipcRenderer.invoke('mcp:stop', id),
+  mcpSetEnabled: (id, enabled) => ipcRenderer.invoke('mcp:set-enabled', { id, enabled }),
   mcpLogs: (id) => ipcRenderer.invoke('mcp:logs', id),
   onMcpEvent: (cb) => subscribe('mcp:event', cb),
 

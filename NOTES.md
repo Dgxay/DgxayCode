@@ -1,7 +1,7 @@
 # DgxayCode 项目注意事项
 
-适用版本：**V1.8.1**\
-最后更新：2026-12-16
+适用版本：**V1.9.0**\
+最后更新：2026-12-18
 配套文档：[README-zh.md](./README-zh.md)、[README.md](./README.md)
 
 本文汇总开发、调试、日常使用与打包发布全过程中容易踩坑的地方。开始改代码或分发安装包前，建议先通读第 3、4、10、11 节。
@@ -24,7 +24,8 @@
 | `src/main/llm.js` | 三种协议的请求、SSE 解析、工具调用转换 |
 | `src/main/tools.js` | 工具定义、权限矩阵、文件/命令/联网执行 |
 | `src/main/oauth.js` | OAuth PKCE、回环回调、令牌存储与刷新 |
-| `src/main/mcp.js` | `mcp.json`、MCP 子进程启停与日志 |
+| `src/main/mcp.js` | `mcp.json`、MCP 子进程启停与日志、内置电脑操作 MCP 开关与自动启用 |
+| `src/main/computer.js` | 跨平台内置 Computer Use 后端：Windows MCP / macOS 原生协议 / Linux 底层桌面通信 |
 | `src/main/skills.js` | 扫描 `~/.dcb/skills` |
 | `src/renderer/js/chat.js` | 对话、斜杠命令、终端卡片、上下文环、思考框 |
 | `src/renderer/js/settings.js` | 供应商、OAuth、MCP、快捷键、通用、数据 |
@@ -262,12 +263,23 @@ DCB_HOME=/tmp/dcb-test npm start
 
 ## 9. MCP
 
-- 配置保存在 `~/.dcb/mcp.json`，字段：`name`、`command`、`args`、`env`、`cwd`、`enabled`。
-- 设置 → MCP 支持手动新增、启动、停止、查看日志、删除；最多保留 400 行日志。
-- **MCP 不会随应用启动自动运行**；每次启动应用后需要手动点「启动」。
-- 退出应用会尝试停止所有 MCP 子进程：Windows 使用 `taskkill /T /F`，其他平台先 `SIGTERM`，3 秒后 `SIGKILL`。
-- 让 AI 安装 MCP 时，`install_mcp_server` 只写配置并提示你去设置页启动；它不会伪造“已启动”。
-- 当前版本**只管理 MCP 进程，没有把 MCP 工具暴露给模型**。启动后的 MCP 不会自动出现在对话工具列表里，这是已知限制。
+- 配置保存在 `~/.dcb/mcp.json`，结构：`servers`（外部进程配置：`name`、`command`、`args`、`env`、`cwd`、`enabled`）与 `builtins`（内置电脑操作 MCP 的按平台开关，如 `{ "windows": { "enabled": true, "updatedAt": "..." } }`）。
+- 设置 → MCP 支持手动新增、启动、停止、查看日志、删除外部 server；最多保留 400 行日志。
+- 外部 MCP 不会随应用启动自动运行；每次启动应用后需要手动点「启动」。退出应用会尝试停止所有 MCP 子进程：Windows 使用 `taskkill /T /F`，其他平台先 `SIGTERM`，3 秒后 `SIGKILL`。
+- 让 AI 安装外部 MCP 时，`install_mcp_server` 只写配置并提示你去设置页启动；它不会伪造“已启动”。
+
+### 9.1 内置电脑操作 MCP（V1.9）
+
+- 实现位于 `src/main/computer.js`，不启动子进程，按 `process.platform` 选择后端：
+  - `win32`：`builtin:windows-mcp`，显示名 **Windows MCP**；PowerShell + Win32 `SendInput` / `System.Drawing`（截屏、鼠标、键盘、窗口、剪贴板、打开应用、桌面信息）。
+  - `darwin`：`builtin:macos-computer-use`，显示名 **macOS Computer Use**；JXA 调用 Quartz `CGEvent` / Accessibility（System Events）、`screencapture`、`pbpaste/pbcopy`、`open`。
+  - `linux`：`builtin:linux-computer-use`，显示名 **Linux Desktop MCP**；X11 XTEST（`xdotool` / `wmctrl`）与 Wayland（`ydotool` / `wtype` / `grim` / `wl-copy` / `wtype` / `xdg-open`）等底层命令；缺少依赖时返回明确安装提示。
+- 模型可见工具名：`computer_info`、`computer_screenshot`、`computer_mouse`、`computer_keyboard`、`computer_windows`、`computer_clipboard`、`computer_open_app`。`computer_screenshot` 默认保存到工作空间，否则 `~/.dcb/screenshots`。
+- 开关：设置 → MCP 的内置卡片是真实 `checkbox`；`preload.mcpSetEnabled(id, enabled)` → `mcp:set-enabled` → `mcp.setBuiltinEnabled(id, enabled)`，写入 `mcp.json.builtins[platformKey]` 并发出 `mcp:event` status；内置 MCP 不能被删除，`mcp:start/stop` 对内置项等价于开关。
+- 自动启用：`chat:send` 取最后一条用户消息调用 `mcp.ensureBuiltinForRequest(text)`；当未勾选且匹配电脑操作意图（MCP 名称、电脑/桌面操作、截屏、鼠标、键盘、窗口、剪贴板、打开应用等，正则在 `mcp.js` 的 `COMPUTER_USE_PATTERNS`）时，自动写入 `builtins.<平台>.enabled = true` 并通过 `mcp:event` 通知界面，System prompt 会说明本次已自动启用。
+- 工具暴露：`tools.toolsFor(permission, { computerEnabled })` 仅在权限非 `none` 且对应内置 MCP 已启用时追加 `computer_*` 定义；对话模式（无工作空间）也会暴露 `computer_*` 与 `install_mcp_server`，工作模式与文件/终端工具并列。`tools.execute()` 对 `computer_*` 先做权限矩阵检查、`computerEnabled` 防御、普通/自动审查授权，再转 `computer.execute()`。
+- 平台权限提示：macOS 首次需要用户在系统设置授予辅助功能与屏幕录制；Linux 需按 X11/Wayland 安装对应工具；Windows 以当前用户桌面会话执行，UAC 提权窗口受系统完整性级别限制。
+- 当前版本**外部 MCP 仍只管理进程，未把外部 MCP 工具暴露给模型**；内置电脑操作 MCP 已接入模型工具调用。
 - `spawn` 使用 `shell: true`，`command` 和 `args` 会交给系统 shell 解析；只运行可信来源的 MCP 配置。
 - `env` 以明文保存在 `mcp.json`；不要把长期密钥写进不信任的配置。
 - macOS 从 Finder 启动的 GUI 应用 PATH 往往不含 `npx` / `uvx` / Homebrew 路径；MCP 起不来时先改用绝对路径（如 `/opt/homebrew/bin/npx`）。
@@ -314,7 +326,7 @@ DCB_HOME=/tmp/dcb-test npm start
 
 ### 11.1 版本号要改全
 
-版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V1.8.1` / `DgxayCode/1.8.1`）：
+版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V1.9.0` / `DgxayCode/1.9.0`）：
 
 - `package.json` → `version`
 - `package-lock.json` → 根 `version` 与 `packages[""].version`
@@ -410,7 +422,7 @@ done
 
 ## 13. 已知限制
 
-- MCP 仅支持进程管理，**尚未把 MCP 工具接入模型调用**。
+- 外部 MCP 仅支持进程管理，**尚未把外部 MCP 工具接入模型调用**；内置电脑操作 MCP（Windows MCP / macOS Computer Use / Linux Desktop MCP）已接入模型工具调用，但依赖各平台系统权限或底层桌面工具。
 - 终端没有 PTY，不支持交互式命令。
 - 上下文用量是估算值；历史只发送最近 24 条消息。
 - `/压缩` 有损且不可撤销。

@@ -1,4 +1,4 @@
-# DgxayCode V1.8.1
+# DgxayCode V1.9.0
 一个简洁、明快的多模型 AI 桌面工作台，基于 Electron 构建。支持三种主流模型协议，在对话模式与工作模式之间切换，并让 AI 在分级权限与自动审查的保护下直接处理本地文件与终端命令。
 
 ## 核心功能
@@ -9,6 +9,7 @@
 - **斜杠命令**：`/压缩` 保留重要上下文并压缩历史；`/技能` 查看已安装 skills，`/技能 名称` 在本次对话中启用。
 - **终端命令**：输入 `!` 开头的命令，对话中生成终端卡片，实时回显 stdout / stderr 与退出码。
 - **MCP 管理**：设置 → MCP 可新增、启动、停止、查看日志；AI 也可通过 `install_mcp_server` 工具安装配置。
+- **内置电脑操作 MCP**：Windows 内置 **Windows MCP**（PowerShell / Win32 SendInput / System.Drawing）；macOS 通过原生 Quartz CGEvent、Accessibility 与 `screencapture` 实现 **Computer Use**；Linux 通过 X11 XTEST（xdotool）与 Wayland 工具（ydotool/wtype/grim/wl-copy）等底层通信操作桌面。在 设置 → MCP 勾选即启用并供模型调用；未勾选但用户在消息中明确要求使用该 MCP 的功能时，会自动启用并持久化。
 - **每个供应商独立审查模型**：未配置时自动回退到第一个（默认）供应商的审查模型。
 - **OAuth 账户连接**：设置 → 账户连接，支持 OpenAI、Anthropic、xAI 与 Google 账户（PKCE，可选手动授权码）。
 - **界面与动效**：ChatGPT 网页版式（260px 侧边栏、61px 顶栏、768px 消息列与 28px 圆角输入框），左上角 Chat / Work 下拉切换模式；全部可见文字使用随应用内置的 Noto Sans 字体；设置入口固定在左下角，点击后在对话区域原地切换为设置选项；浅色 / 深色 / 跟随系统三档主题，深色模式不使用纯黑底色，而是通过 1%～3% 的微对比色阶拉开层级；模型输出逐字从高斯模糊中浮现，思考框用自适应网格撑开。
@@ -24,7 +25,7 @@
 
 Base URL 可只填域名（`https://api.anthropic.com`）、带版本前缀（`https://api.openai.com/v1`）或完整端点。工具调用会按协议转换为 `tool_calls` / `tool_use` / `function_call`，三种协议下工作模式行为一致。
 
-## 分级权限（V1.8.1）
+## 分级权限（V1.9.0）
 
 | 能力 | 无权限 | 普通权限 | 自动审查 | 完全权限 |
 | --- | --- | --- | --- | --- |
@@ -116,6 +117,19 @@ description: 按固定格式生成周报
 > 帮我安装 filesystem MCP，允许访问我的项目目录
 
 模型会调用 `install_mcp_server` 保存配置，随后到 设置 → MCP 点击「启动」即可。应用退出时会自动停止所有 MCP 进程。
+
+### 内置电脑操作 MCP
+
+| 平台 | 内置项 | 实现 | 可选依赖 / 系统权限 |
+| --- | --- | --- | --- |
+| Windows | **Windows MCP** | PowerShell + Win32 `SendInput` / `System.Drawing` | 系统自带 PowerShell；UAC 提权窗口可能受权限限制 |
+| macOS | **macOS Computer Use** | 原生 Quartz `CGEvent`、Accessibility、`screencapture`、`pbpaste/pbcopy` | 系统设置 → 隐私与安全性中授予辅助功能与屏幕录制 |
+| Linux | **Linux Desktop MCP** | X11 XTEST（`xdotool`）/ Wayland（`ydotool`、`wtype`、`grim`、`wl-copy`、`wmctrl`） | 按会话安装 `xdotool`、`wmctrl`、`scrot`/`grim`、`xclip`/`wl-clipboard` 等 |
+
+- 勾选设置 → MCP 中的内置项后，模型可使用 `computer_info`、`computer_screenshot`、`computer_mouse`、`computer_keyboard`、`computer_windows`、`computer_clipboard`、`computer_open_app`。
+- 未勾选时，如果用户消息明确要求使用对应 MCP 或电脑操作（如“用 Windows MCP 打开记事本”“操作电脑”“截屏”“鼠标点击”“键盘输入”“读取剪贴板”等），应用会自动勾选启用并写入 `~/.dcb/mcp.json` 的 `builtins` 字段。
+- 内置 MCP 工具与其他工具一样受四档权限约束：无权限不暴露且拒绝执行；普通权限每次授权；自动审查先判断；完全权限直接执行。
+- 平台勾选状态相互独立地保存在 `mcp.json` 的 `builtins.windows` / `builtins.macos` / `builtins.linux` 中。
 
 ## 数据目录
 

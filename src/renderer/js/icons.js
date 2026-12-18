@@ -30,7 +30,11 @@ export const icons = {
   image: wrap('<rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4.5 17l4.8-4.5 3.4 3 2.6-2.4 4.2 4"/>'),
   code: wrap('<path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/>'),
   book: wrap('<path d="M4 5.5A2 2 0 0 1 6 3.5h5v17H6a2 2 0 0 1-2-2v-13Z"/><path d="M20 5.5a2 2 0 0 0-2-2h-5v17h5a2 2 0 0 0 2-2v-13Z"/>'),
-  calendar: wrap('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3.5V6M16 3.5V6"/>')
+  calendar: wrap('<rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M8 3.5V6M16 3.5V6"/>'),
+  desktop: wrap('<rect x="3" y="4.5" width="18" height="12.5" rx="2.2"/><path d="M8 20h8M12 17v3"/>'),
+  mouse: wrap('<rect x="7" y="3.5" width="10" height="17" rx="5"/><path d="M12 7.5v4"/>'),
+  keyboard: wrap('<rect x="2.5" y="6" width="19" height="12" rx="2.5"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>'),
+  window: wrap('<rect x="3.5" y="4.5" width="17" height="15" rx="2.2"/><path d="M3.5 9h17M7 12.5h4M7 15.5h7"/>')
 };
 
 export const toolIcons = {
@@ -40,7 +44,15 @@ export const toolIcons = {
   create_directory: icons.folderPlus,
   delete_path: icons.trash,
   run_command: icons.terminal,
-  fetch_url: icons.globe
+  fetch_url: icons.globe,
+  install_mcp_server: icons.settings,
+  computer_info: icons.desktop,
+  computer_screenshot: icons.image,
+  computer_mouse: icons.mouse,
+  computer_keyboard: icons.keyboard,
+  computer_windows: icons.window,
+  computer_clipboard: icons.copy,
+  computer_open_app: icons.external
 };
 
 export const toolLabels = {
@@ -50,5 +62,13 @@ export const toolLabels = {
   create_directory: '创建文件夹',
   delete_path: '删除文件',
   run_command: '执行命令',
-  fetch_url: '联网获取'
+  fetch_url: '联网获取',
+  install_mcp_server: '安装 MCP',
+  computer_info: '查询桌面',
+  computer_screenshot: '桌面截图',
+  computer_mouse: '鼠标操作',
+  computer_keyboard: '键盘输入',
+  computer_windows: '窗口操作',
+  computer_clipboard: '剪贴板',
+  computer_open_app: '打开应用'
 };

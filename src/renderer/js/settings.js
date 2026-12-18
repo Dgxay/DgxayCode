@@ -32,7 +32,7 @@ const TABS = {
   },
   mcp: {
     title: 'MCP Server',
-    desc: '管理已安装的 MCP 服务。可以让 AI 在对话中安装，或手动添加后在这里启动与停止。'
+    desc: '勾选内置电脑操作 MCP 后模型即可操作桌面；也可让 AI 安装外部 MCP，或手动添加后在这里启动与停止。'
   },
   general: {
     title: '通用设置',
@@ -1157,6 +1157,32 @@ function mcpStatusLabel(status) {
 function mcpCard(server) {
   const status = server.status || 'stopped';
   const running = status === 'running';
+  if (server.builtin) {
+    const enabled = Boolean(server.enabled);
+    const tools = (server.tools || [])
+      .map((name) => `<code>${escapeHtml(name)}</code>`)
+      .join(' ');
+    return `<div class="mcp-card builtin" data-mcp="${escapeHtml(server.id)}">
+      <div class="mcp-top">
+        <div style="min-width:0">
+          <div class="mcp-name">
+            ${escapeHtml(server.name)}
+            <span class="protocol-badge">内置</span>
+            <span class="mcp-state ${enabled ? 'running' : 'stopped'}">${enabled ? '已启用' : '未启用'}</span>
+          </div>
+          <p class="mcp-cmd">${escapeHtml(server.description || '')}</p>
+          <p class="mcp-hint">底层实现：${escapeHtml(server.implementation || '')}</p>
+          <p class="mcp-hint">提供工具：${tools}</p>
+        </div>
+        <div class="mcp-actions">
+          <label class="mcp-enable">
+            <input type="checkbox" data-mcp-toggle="${escapeHtml(server.id)}" ${enabled ? 'checked' : ''} />
+            <span>启用</span>
+          </label>
+        </div>
+      </div>
+    </div>`;
+  }
   const args = (server.args || []).join(' ');
   const logs = (server.logs || [])
     .map((line) => `<span class="${line.stream === 'stderr' ? 'err' : ''}">${escapeHtml(line.text)}</span>`)
@@ -1200,11 +1226,12 @@ async function renderMcp() {
   }
   if (currentTab !== 'mcp') return;
 
+  const builtinCount = servers.filter((item) => item.builtin).length;
   body.innerHTML = `
     <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:14px">
       <div>
-        <div class="card-title">已安装 ${servers.length} 个 MCP Server</div>
-        <p class="card-sub" style="font-family:inherit">配置保存在 ~/.dcb/mcp.json，退出应用时会自动停止</p>
+        <div class="card-title">已安装 ${servers.length} 个 MCP Server${builtinCount ? `（含 ${builtinCount} 个内置）` : ''}</div>
+        <p class="card-sub" style="font-family:inherit">内置电脑操作 MCP 勾选后即可由模型调用；外部 MCP 配置保存在 ~/.dcb/mcp.json，退出应用时会自动停止</p>
       </div>
       <button class="btn btn-primary" id="btnAddMcp">${icons.plus}<span>新增 MCP</span></button>
     </div>
@@ -1226,6 +1253,20 @@ async function renderMcp() {
   $$('#setBody [data-mcp]').forEach((card) => {
     const server = servers.find((item) => item.id === card.dataset.mcp);
     if (!server) return;
+    const toggle = card.querySelector('[data-mcp-toggle]');
+    toggle?.addEventListener('change', async () => {
+      const enabled = Boolean(toggle.checked);
+      toggle.disabled = true;
+      try {
+        await window.dcb.mcpSetEnabled(server.id, enabled);
+        toast(enabled ? `已启用 ${server.name}` : `已停用 ${server.name}`);
+        renderMcp();
+      } catch (err) {
+        toggle.checked = !enabled;
+        toggle.disabled = false;
+        toast(err.message || '切换 MCP 状态失败', 'error');
+      }
+    });
     card.querySelectorAll('[data-mcp-act]').forEach((button) => {
       button.addEventListener('click', async () => {
         const action = button.dataset.mcpAct;
@@ -1378,7 +1419,7 @@ function renderData() {
         </div>
       </div>
       <div class="kv-list">
-        <dt>版本</dt><dd>V1.8.1</dd>
+        <dt>版本</dt><dd>V1.9.0</dd>
         <dt>运行环境</dt><dd>Electron · ${escapeHtml(info.platform || 'win32')}</dd>
         <dt>接口协议</dt><dd>ChatCompletions · Anthropic Messages · Responses</dd>
         <dt>配置文件</dt><dd>~/.dcb/config.json</dd>

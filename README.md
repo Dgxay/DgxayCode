@@ -1,4 +1,4 @@
-# DgxayCode V1.8.1
+# DgxayCode V1.9.0
 A clean, local-first multi-model AI desktop workspace built with Electron. Chat with any supported provider, hand file and terminal work to the model under a reviewed permission system, and keep full control over what runs on your machine.
 
 ## Highlights
@@ -9,6 +9,7 @@ A clean, local-first multi-model AI desktop workspace built with Electron. Chat 
 - **Slash commands** — `/压缩` compresses the conversation into a compact summary; `/技能` lists installed skills and `/技能 <name>` enables one for the current chat.
 - **Terminal commands** — type `!` followed by a shell command. A terminal card appears in the conversation and streams stdout/stderr back inline.
 - **MCP management** — a Settings → MCP page to add, start, stop and inspect MCP servers. The model can install a server configuration for you with the `install_mcp_server` tool.
+- **Built-in Computer Use MCP** — Windows ships **Windows MCP** (PowerShell / Win32 SendInput / System.Drawing); macOS implements **Computer Use** through native Quartz CGEvent, Accessibility and `screencapture`; Linux operates the desktop through X11 XTEST (`xdotool`) and Wayland tools (`ydotool`/`wtype`/`grim`/`wl-copy`) plus WM/clipboard backends. Check it in Settings → MCP to enable model tool calls; if unchecked but the user explicitly asks for its functionality, the app auto-enables and persists it.
 - **Per-provider review model** — each provider can nominate its own safety reviewer; providers without one fall back to the first (default) provider's reviewer.
 - **OAuth account connections** — Settings → Accounts connects OpenAI, Anthropic, xAI and Google with PKCE (manual code where required).
 - **Interface and motion** — a ChatGPT-web layout (260px sidebar, 61px top bar, 768px message column, 28px composer radius) with a Chat / Work dropdown at the top-left of the sidebar; all visible text uses bundled Noto Sans fonts; the Settings entry stays fixed at the bottom-left and switches the conversation area in place to settings options; light, dark or follow-system themes; dark avoids pure black and separates layers with 1–3% micro-contrast steps; streamed characters resolve out of a gaussian blur, and the thinking panel opens with a self-sizing grid transition.
@@ -24,7 +25,7 @@ A clean, local-first multi-model AI desktop workspace built with Electron. Chat 
 
 Base URL can be a bare host (`https://api.anthropic.com`), a versioned root (`https://api.openai.com/v1`) or a full endpoint. Tool calls are converted per protocol, so Work mode behaves the same across all three.
 
-## Permission model (V1.8.1)
+## Permission model (V1.9.0)
 
 | Capability | None | Normal | Auto-review | Full |
 | --- | --- | --- | --- | --- |
@@ -118,6 +119,18 @@ The main process also guards against premature stops: an empty reply, a length c
 The model calls `install_mcp_server`; once installed, open Settings → MCP and press **启动**.
 
 MCP configurations are stored in `~/.dcb/mcp.json`. Servers are stopped when the app quits.
+
+### Built-in Computer Use MCP
+
+| Platform | Built-in entry | Backend | Requirements |
+| --- | --- | --- | --- |
+| Windows | **Windows MCP** | PowerShell + Win32 `SendInput` / `System.Drawing` | Bundled PowerShell; elevated (UAC) windows may be out of reach |
+| macOS | **macOS Computer Use** | Native Quartz `CGEvent`, Accessibility, `screencapture`, `pbpaste/pbcopy` | Grant Accessibility and Screen Recording in System Settings |
+| Linux | **Linux Desktop MCP** | X11 XTEST (`xdotool`) / Wayland (`ydotool`, `wtype`, `grim`, `wl-copy`, `wmctrl`) | Install tools for your session: `xdotool`, `wmctrl`, `scrot`/`grim`, `xclip`/`wl-clipboard` |
+
+- Checking the built-in entry in Settings → MCP exposes `computer_info`, `computer_screenshot`, `computer_mouse`, `computer_keyboard`, `computer_windows`, `computer_clipboard` and `computer_open_app` to the model.
+- If unchecked but the user explicitly requests that MCP's functionality (for example “use Windows MCP to open Notepad”, “operate my computer”, “take a screenshot”, mouse/keyboard/window/clipboard tasks), the app automatically checks/enables it and persists the choice under `builtins` in `~/.dcb/mcp.json`.
+- Built-in tools obey the same permission modes: None hides and rejects them, Normal asks per call, Auto-review checks first, Full runs directly. Platform toggle states are stored independently under `builtins.windows`, `builtins.macos` and `builtins.linux`.
 
 ## Data
 

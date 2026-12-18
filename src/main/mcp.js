@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const { spawn, execFile } = require('child_process');
 const { DCB_DIR, MCP_PATH } = require('./config');
+const computer = require('./computer');
 
 const MAX_LOGS = 400;
 
@@ -25,22 +26,125 @@ function notify(payload) {
 
 function readConfig() {
   try {
-    if (!fs.existsSync(MCP_PATH)) return { servers: [] };
+    if (!fs.existsSync(MCP_PATH)) return { servers: [], builtins: {} };
     const parsed = JSON.parse(fs.readFileSync(MCP_PATH, 'utf8'));
-    return { servers: Array.isArray(parsed.servers) ? parsed.servers : [] };
+    return {
+      servers: Array.isArray(parsed.servers) ? parsed.servers : [],
+      builtins: parsed.builtins && typeof parsed.builtins === 'object' && !Array.isArray(parsed.builtins) ? parsed.builtins : {}
+    };
   } catch {
-    return { servers: [] };
+    return { servers: [], builtins: {} };
   }
 }
 
 function writeConfig(data) {
   fs.mkdirSync(DCB_DIR, { recursive: true });
   const tmp = `${MCP_PATH}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, `${JSON.stringify({ servers: data.servers || [] }, null, 2)}\n`, {
+  const payload = { servers: data.servers || [], builtins: data.builtins || {} };
+  fs.writeFileSync(tmp, `${JSON.stringify(payload, null, 2)}\n`, {
     encoding: 'utf8',
     mode: 0o600
   });
   fs.renameSync(tmp, MCP_PATH);
+}
+
+/* ------------------------------ 内置电脑操作 MCP ------------------------------ */
+
+const BUILTIN_ALIASES = {
+  windows: ['windows mcp', 'windows-mcp', 'win mcp', 'window mcp'],
+  macos: ['macos computer use', 'mac computer use', 'computer use', 'macos mcp'],
+  linux: ['linux desktop mcp', 'linux computer use', 'linux mcp', 'desktop mcp']
+};
+
+const COMPUTER_USE_PATTERNS = [
+  /windows\s*mcp|windows-mcp|\bwin\s*mcp\b/i,
+  /computer[\s-]?use/i,
+  /macos\s*mcp|linux\s*(?:desktop\s*mcp|computer\s*use)|linux\s*mcp/i,
+  /电脑操作|操作电脑|控制电脑|接管电脑|桌面操作|桌面自动化|控制桌面/,
+  /(?:截屏|截图|屏幕截图|抓屏|屏幕捕获|screenshot)/i,
+  /(?:鼠标|mouse).{0,8}(?:点击|移动|双击|右键|拖动|滚动)|(?:点击|移动|双击|拖动|滚动).{0,8}(?:鼠标|屏幕)/i,
+  /(?:键盘|按键|快捷键).{0,8}(?:输入|敲击|按下|操作)|(?:输入|键入|打字).{0,6}(?:文字|文本|内容)/,
+  /模拟.{0,4}(?:按键|键盘|鼠标)/,
+  /(?:打开|启动|切换|关闭|最小化|最大化).{0,8}(?:应用|程序|软件|窗口|app)/i,
+  /(?:打开|启动).{0,8}(?:浏览器|记事本|计算器|文件管理器|资源管理器|终端)/,
+  /(?:点击|双击|右键|拖动|滚动).{0,10}(?:按钮|图标|窗口|屏幕|桌面|输入框)/,
+  /(?:读取|写入|复制到|粘贴到).{0,6}剪贴板|剪贴板.{0,6}(?:内容|文字)|clipboard/i
+];
+
+function builtinEntry(meta, data = readConfig()) {
+  const state = data.builtins?.[meta.key] || {};
+  const enabled = Boolean(state.enabled);
+  return {
+    id: meta.id,
+    builtin: true,
+    key: meta.key,
+    platformKey: meta.key,
+    name: meta.name,
+    description: meta.description,
+    implementation: meta.implementation,
+    backend: meta.backend,
+    command: '内置',
+    args: [],
+    cwd: '',
+    enabled,
+    status: enabled ? 'running' : 'stopped',
+    updatedAt: state.updatedAt || null,
+    tools: computer.TOOL_NAMES.slice(),
+    logs: []
+  };
+}
+
+function builtinServers(platform = process.platform, data = readConfig()) {
+  const meta = computer.platformDescriptor(platform);
+  if (!meta || meta.backend === 'unsupported') return [];
+  return [builtinEntry(meta, data)];
+}
+
+function findBuiltin(id) {
+  return computer.platformOfId(id);
+}
+
+function setBuiltinEnabled(id, enabled, options = {}) {
+  const meta = findBuiltin(id);
+  if (!meta) throw new Error('找不到该内置 MCP');
+  const data = readConfig();
+  const nextEnabled = Boolean(enabled);
+  const updatedAt = new Date().toISOString();
+  data.builtins = { ...data.builtins, [meta.key]: { enabled: nextEnabled, updatedAt } };
+  writeConfig(data);
+  const entry = builtinEntry(meta, data);
+  notify({
+    type: 'status',
+    id: meta.id,
+    builtin: true,
+    enabled: nextEnabled,
+    status: nextEnabled ? 'running' : 'stopped',
+    auto: Boolean(options.auto)
+  });
+  return entry;
+}
+
+function isBuiltinEnabled(id, platform = process.platform) {
+  const meta = findBuiltin(id) || computer.platformDescriptor(platform);
+  if (!meta || meta.id !== id) return false;
+  const data = readConfig();
+  return Boolean(data.builtins?.[meta.key]?.enabled);
+}
+
+function looksLikeComputerUseRequest(text) {
+  const value = String(text || '').trim();
+  if (!value) return false;
+  return COMPUTER_USE_PATTERNS.some((pattern) => pattern.test(value));
+}
+
+function ensureBuiltinForRequest(text, platform = process.platform) {
+  const meta = computer.platformDescriptor(platform);
+  if (!meta || meta.backend === 'unsupported') return { enabled: false, auto: false, descriptor: meta };
+  const already = isBuiltinEnabled(meta.id, platform);
+  if (already) return { enabled: true, auto: false, descriptor: meta };
+  if (!looksLikeComputerUseRequest(text)) return { enabled: false, auto: false, descriptor: meta };
+  setBuiltinEnabled(meta.id, true, { auto: true });
+  return { enabled: true, auto: true, descriptor: meta };
 }
 
 function normalizeArgs(raw) {
@@ -115,6 +219,7 @@ function addServer(input) {
 }
 
 function removeServer(id) {
+  if (findBuiltin(id)) throw new Error('内置 MCP 不能删除，只能取消勾选');
   stopServer(id);
   const data = readConfig();
   data.servers = data.servers.filter((server) => server.id !== id);
@@ -123,7 +228,18 @@ function removeServer(id) {
   return true;
 }
 
-function statusOf(id) {
+function statusOf(id, platform = process.platform) {
+  const meta = findBuiltin(id);
+  if (meta) {
+    const data = readConfig();
+    const enabled = Boolean(data.builtins?.[meta.key]?.enabled);
+    return {
+      status: enabled ? 'running' : 'stopped',
+      builtin: true,
+      enabled,
+      logs: []
+    };
+  }
   const entry = processes.get(id);
   if (!entry) return { status: 'stopped', logs: [] };
   return {
@@ -136,9 +252,10 @@ function statusOf(id) {
   };
 }
 
-function listServers() {
+function listServers(platform = process.platform) {
   const data = readConfig();
-  return data.servers.map((server) => ({ ...server, ...statusOf(server.id) }));
+  const builtins = builtinServers(platform, data);
+  return [...builtins, ...data.servers.map((server) => ({ ...server, ...statusOf(server.id, platform) }))];
 }
 
 function pushLog(entry, stream, text) {
@@ -151,6 +268,10 @@ function pushLog(entry, stream, text) {
 }
 
 function startServer(id) {
+  if (findBuiltin(id)) {
+    const entry = setBuiltinEnabled(id, true);
+    return { ok: true, status: 'running', builtin: true, enabled: entry.enabled };
+  }
   const data = readConfig();
   const server = data.servers.find((item) => item.id === id);
   if (!server) throw new Error('找不到该 MCP server');
@@ -206,6 +327,10 @@ function startServer(id) {
 }
 
 function stopServer(id) {
+  if (findBuiltin(id)) {
+    setBuiltinEnabled(id, false);
+    return true;
+  }
   const entry = processes.get(id);
   if (!entry?.child) return false;
   const pid = entry.child.pid;
@@ -245,5 +370,11 @@ module.exports = {
   stopServer,
   setNotifier,
   killAll,
-  statusOf
+  statusOf,
+  setBuiltinEnabled,
+  isBuiltinEnabled,
+  looksLikeComputerUseRequest,
+  ensureBuiltinForRequest,
+  builtinEntry,
+  BUILTIN_ALIASES
 };

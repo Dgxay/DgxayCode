@@ -19,6 +19,7 @@ const cfg = require('./config');
 const { streamChat, listModels } = require('./llm');
 const tools = require('./tools');
 const mcp = require('./mcp');
+const computer = require('./computer');
 const skills = require('./skills');
 const oauth = require('./oauth');
 
@@ -176,7 +177,29 @@ function applyGlobalShortcut() {
   }
 }
 
-function systemPromptFor({ mode, permission, workspace, customPrompt, skill, agents = [] }) {
+function computerUsePrompt(computerUse) {
+  const meta = computerUse?.descriptor || {};
+  const lines = [
+    `内置电脑操作 MCP「${meta.name || 'Computer Use'}」已启用（${meta.implementation || '当前平台'}）。可调用 computer_info、computer_screenshot、computer_mouse、computer_keyboard、computer_windows、computer_clipboard、computer_open_app。`,
+    '仅在用户明确要求操作电脑/桌面/鼠标/键盘/窗口/剪贴板/打开应用或需要截图时调用这些工具；坐标使用桌面绝对像素，首次操作前可先调用 computer_info 了解屏幕尺寸、光标位置与窗口。',
+    '每次鼠标、键盘、窗口或剪贴板操作都会按照当前权限模式请求用户授权或自动审查；被拒绝时不要重试。'
+  ];
+  if (computerUse?.autoEnabled) {
+    lines.push('用户本次请求涉及电脑操作，系统已自动勾选启用该内置 MCP。');
+  }
+  return lines.join('\n');
+}
+
+function systemPromptFor({
+  mode,
+  permission,
+  workspace,
+  customPrompt,
+  skill,
+  agents = [],
+  computerUse = null
+}) {
+  const computerEnabled = Boolean(computerUse?.enabled);
   const parts = [];
   parts.push(
     '你是 DgxayCode 桌面应用内置的 AI 助手。回答使用简体中文（除非用户使用其他语言），结构清晰，尽量简洁，合理使用 Markdown。'
@@ -194,20 +217,24 @@ function systemPromptFor({ mode, permission, workspace, customPrompt, skill, age
   }
 
   if (mode !== 'work') {
-    parts.push('当前为「对话模式」：不提供文件系统与终端工具，直接通过文字回答用户。');
+    parts.push(
+      '当前为「对话模式」：不提供文件系统与终端工具，直接通过文字回答用户。' +
+        (computerEnabled ? '已启用内置电脑操作 MCP，可以使用 computer_* 工具操作用户桌面。' : '')
+    );
     if (permission !== 'none') {
       parts.push(
         '如果用户明确要求安装 MCP server，可以调用 install_mcp_server 保存启动配置，并提示用户前往「设置 → MCP」启动。'
       );
     }
+    if (computerEnabled) parts.push(computerUsePrompt(computerUse));
     return parts.join('\n\n');
   }
 
   parts.push(`当前为「工作模式」。工作空间目录：${workspace || '（尚未选择）'}。`);
   if (permission === 'none') {
     parts.push(
-      '权限级别：无权限。你只能以只读方式访问工作空间内的文件，禁止修改/创建/删除文件，禁止联网，禁止执行命令。' +
-        '如果用户要求写入文件、联网或执行命令，请说明需要切换到「普通权限」「自动审查」或「完全权限」。'
+      '权限级别：无权限。你只能以只读方式访问工作空间内的文件，禁止修改/创建/删除文件，禁止联网，禁止执行命令，禁止电脑操作。' +
+        '如果用户要求写入文件、联网、执行命令或操作电脑，请说明需要切换到「普通权限」「自动审查」或「完全权限」。'
     );
   } else if (permission === 'normal') {
     parts.push(
@@ -228,6 +255,8 @@ function systemPromptFor({ mode, permission, workspace, customPrompt, skill, age
   parts.push(
     '安装 MCP：如果用户明确要求安装 MCP server，调用 install_mcp_server 保存启动配置，完成后提示用户前往「设置 → MCP」点击启动。不要伪造安装结果。'
   );
+
+  if (computerEnabled) parts.push(computerUsePrompt(computerUse));
 
   if (workspace) {
     parts.push(
@@ -688,6 +717,7 @@ ipcMain.handle('mcp:stop', (_event, id) => {
   mcp.stopServer(id);
   return true;
 });
+ipcMain.handle('mcp:set-enabled', (_event, { id, enabled } = {}) => mcp.setBuiltinEnabled(id, Boolean(enabled)));
 ipcMain.handle('mcp:logs', (_event, id) => mcp.statusOf(id).logs || []);
 
 function killProcessTree(child) {
@@ -916,10 +946,27 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
     }
   }
 
+  const incomingMessages = Array.isArray(payload.messages) ? payload.messages : [];
+  const lastUserText =
+    [...incomingMessages].reverse().find((item) => item?.role === 'user' && typeof item.content === 'string')?.content || '';
+  const computerDescriptor = computer.platformDescriptor(process.platform);
+  const supportsComputer = Boolean(computerDescriptor && computerDescriptor.backend !== 'unsupported');
+  let autoEnabledComputer = false;
+  if (supportsComputer) {
+    const activation = mcp.ensureBuiltinForRequest(lastUserText, process.platform);
+    autoEnabledComputer = Boolean(activation.auto);
+  }
+  const computerUseEnabled =
+    permission !== 'none' && supportsComputer && mcp.isBuiltinEnabled(computerDescriptor.id, process.platform);
+
   const useTools = mode === 'work' && Boolean(workspace);
   let toolDefs = [];
-  if (useTools) toolDefs = tools.toolsFor(permission);
-  else if (permission !== 'none') toolDefs = [tools.DEFINITIONS.install_mcp_server];
+  if (useTools) {
+    toolDefs = tools.toolsFor(permission, { computerEnabled: computerUseEnabled });
+  } else {
+    if (permission !== 'none') toolDefs = [tools.DEFINITIONS.install_mcp_server];
+    if (computerUseEnabled) toolDefs = toolDefs.concat(computer.definitions());
+  }
   const skillName = typeof payload.skill === 'string' ? payload.skill.trim() : '';
   const activeSkill = skillName ? skills.readSkill(skillName) : null;
   // Agent 只在工作模式生效：对话模式即使带了 ID 也忽略
@@ -941,7 +988,12 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
         workspace,
         customPrompt: config.chat?.systemPrompt,
         skill: activeSkill,
-        agents: activeAgents
+        agents: activeAgents,
+        computerUse: {
+          enabled: computerUseEnabled,
+          autoEnabled: autoEnabledComputer,
+          descriptor: computerDescriptor
+        }
       })
     },
     ...normalizeHistory(payload.messages)
@@ -1075,6 +1127,7 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
             output = await tools.execute(name, args, {
               permission,
               workspace,
+              computerEnabled: computerUseEnabled,
               requestApproval,
               onFile: (file) => {
                 files.push(file);

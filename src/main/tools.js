@@ -5,6 +5,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const os = require('os');
 const { exec } = require('child_process');
+const computer = require('./computer');
 
 const MAX_READ = 120000;
 const MAX_OUTPUT = 24000;
@@ -141,17 +142,25 @@ const DEFINITIONS = {
   }
 };
 
+const COMPUTER_DEFS = Object.fromEntries(computer.definitions().map((item) => [item.function.name, item]));
+const COMPUTER_TOOLS = new Set(computer.TOOL_NAMES);
+const ALL_BASE_TOOLS = Object.keys(DEFINITIONS);
+const ALL_TOOLS = [...ALL_BASE_TOOLS, ...computer.TOOL_NAMES];
+
 const PERMISSION_TOOLS = {
   none: ['list_directory', 'read_file'],
   // 普通权限与自动审查都拥有全部能力，区别在授权流程由 main.js 决定
-  normal: Object.keys(DEFINITIONS),
-  auto: Object.keys(DEFINITIONS),
-  full: Object.keys(DEFINITIONS)
+  normal: ALL_TOOLS,
+  auto: ALL_TOOLS,
+  full: ALL_TOOLS
 };
 
-function toolsFor(permission) {
+function toolsFor(permission, { computerEnabled = false } = {}) {
   const names = PERMISSION_TOOLS[permission] || PERMISSION_TOOLS.none;
-  return names.map((name) => DEFINITIONS[name]);
+  return names
+    .filter((name) => computerEnabled || !COMPUTER_TOOLS.has(name))
+    .map((name) => COMPUTER_DEFS[name] || DEFINITIONS[name])
+    .filter(Boolean);
 }
 
 function sameOrInside(root, target) {
@@ -245,12 +254,21 @@ async function execute(name, args, ctx) {
   }
   const workspace = ctx.workspace || '';
 
+  const isComputerTool = COMPUTER_TOOLS.has(name);
+  if (isComputerTool && !ctx.computerEnabled) {
+    throw new Error('内置电脑操作 MCP 未启用，请先在 设置 → MCP 勾选对应 MCP，或在请求中明确要求使用该功能');
+  }
+
   if (permission === 'normal' || permission === 'auto') {
     if (typeof ctx.requestApproval !== 'function') {
       throw new Error('当前权限缺少授权回调，已阻止该操作');
     }
     const approved = await ctx.requestApproval({ name, args });
     if (!approved) throw new Error('用户拒绝了该操作，请勿重试');
+  }
+
+  if (isComputerTool) {
+    return computer.execute(name, args, ctx);
   }
 
   switch (name) {
@@ -335,7 +353,7 @@ async function execute(name, args, ctx) {
       try {
         const res = await fetch(url, {
           method: (args.method || 'GET').toUpperCase(),
-          headers: { 'User-Agent': 'Mozilla/5.0 DgxayCode/1.8.1', ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
+          headers: { 'User-Agent': 'Mozilla/5.0 DgxayCode/1.9.0', ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
           body: args.body || undefined,
           signal: controller.signal
         });
@@ -362,4 +380,4 @@ async function execute(name, args, ctx) {
   }
 }
 
-module.exports = { toolsFor, execute, PERMISSION_TOOLS, DEFINITIONS };
+module.exports = { toolsFor, execute, PERMISSION_TOOLS, DEFINITIONS, COMPUTER_TOOLS };
