@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="canvas">#191A1C</color>
+    <color name="surface">#1F2124</color>
+    <color name="text_primary">#E8E8E4</color>
+    <color name="text_secondary">#A5A7A4</color>
+    <color name="line">#24FFFFFF</color>
+    <color name="accent">#3566F0</color>
+
+    <style name="AppTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/canvas</item>
+        <item name="android:statusBarColor">@color/canvas</item>
+        <item name="android:navigationBarColor">@color/canvas</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:windowActionModeOverlay">true</item>
+    </style>
+</resources>
