@@ -1,10 +1,11 @@
-# DgxayCode V1.9.0
+# DgxayCode V2.0
 A clean, local-first multi-model AI desktop workspace built with Electron. Chat with any supported provider, hand file and terminal work to the model under a reviewed permission system, and keep full control over what runs on your machine.
 
 ## Highlights
 
 - **Three API protocols** — OpenAI ChatCompletions, Anthropic Messages and OpenAI Responses.
 - **Normal and auto-review are separate** — Normal asks you before every operation; Auto-review asks a safety model first and only escalates suspicious actions. Auto-review appears only when a reviewer is configured.
+- **Sandbox mode** — the permission dropdown in the Work bar adds a Sandbox mode. Enabling it first verifies virtualization and WSL; Windows runs inside WSL, while macOS / Linux automatically create and boot the latest Fedora Server VM with automatic updates enabled. Every AI action runs only inside the isolated Linux sandbox — see “Sandbox mode” below.
 - **Context ring** — a light-grey ring beside the model picker fills with dark grey as the context window is consumed. Click it for a detailed token breakdown.
 - **Slash commands** — `/压缩` compresses the conversation into a compact summary; `/技能` lists installed skills and `/技能 <name>` enables one for the current chat.
 - **Terminal commands** — type `!` followed by a shell command. A terminal card appears in the conversation and streams stdout/stderr back inline.
@@ -25,7 +26,7 @@ A clean, local-first multi-model AI desktop workspace built with Electron. Chat 
 
 Base URL can be a bare host (`https://api.anthropic.com`), a versioned root (`https://api.openai.com/v1`) or a full endpoint. Tool calls are converted per protocol, so Work mode behaves the same across all three.
 
-## Permission model (V1.9.0)
+## Permission model (V2.0)
 
 | Capability | None | Normal | Auto-review | Full |
 | --- | --- | --- | --- | --- |
@@ -45,6 +46,23 @@ Base URL can be a bare host (`https://api.anthropic.com`), a versioned root (`ht
 3. `review` → a modal shows the operation and the reviewer's reason; you can allow once or reject.
 
 Configure the reviewer in **Settings → Providers → Edit provider → 自动审查模型**. Auto-review is only listed when at least one reviewer exists. A provider without its own reviewer uses the first provider's reviewer.
+
+### Sandbox mode
+
+The permission selector in the Work bar is now a dropdown with a fifth option, **Sandbox mode**. Before enabling it the app verifies the platform prerequisites and refuses to switch when they are missing:
+
+- **Windows**: hardware virtualization and WSL must be enabled. When the user has no default WSL distribution selected (or none is installed), the app downloads and imports the latest official Fedora WSL image as `DgxayCode-Sandbox`, sets it as the default WSL distribution, installs/configures `dnf-automatic` and enables `dnf-automatic.timer` inside it; commands then run in WSL as a non-root user in the sandbox workspace.
+- **macOS / Linux**: virtualization (Hypervisor.framework / `/dev/kvm`) and QEMU are required. The app resolves the latest Fedora Server Cloud image, creates and boots a cloud-init VM, creates a `sandbox` user and enables `dnf-automatic.timer` for automatic updates.
+
+Once enabled, all AI file, command, network and `!` terminal operations run only inside the sandbox. The host workspace is synced into the sandbox before work starts and synced back afterwards. Enforced rules:
+
+- `/mnt` and `/media` access is forbidden (including redirects, symlinks and scripts); violations force-pause the current task and show a modal.
+- Switching to root (`su`, `sudo -i`, `sudo -s`, `sudo su`, …) is forbidden. Single root-command requests go to the configured auto-review model: safe requests are allowed, risky or unreviewable ones are handed to you for confirmation.
+- Compiling or running network-sourced privilege-escalation exploits is forbidden; violations force-stop the task, notify you and delete the related exploit files.
+- Sandbox escape attempts (host programs/network/shared mounts, container or virtualization runtimes, kernel devices, …) force-stop the task, show a modal and ask whether to delete the VM/sandbox environment, explaining the risk of data loss when deleting and the risk of keeping it.
+- Host computer-use MCP tools and `install_mcp_server` are unavailable in Sandbox mode; `computer_*` calls are rejected.
+- The auto-installed Fedora WSL distribution writes `/etc/wsl.conf` to disable automount (`/mnt`) and Windows interop and enables systemd for `dnf-automatic.timer`; an existing default WSL distribution chosen by the user is left untouched.
+- Sandbox state and VM disks live in `~/.dcb/sandbox/`. `DCB_SANDBOX_SIMULATE=1` is a development/test-only local-directory simulation and is not real isolation.
 
 ## OAuth accounts
 

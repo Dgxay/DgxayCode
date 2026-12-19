@@ -1,7 +1,7 @@
 # DgxayCode 项目注意事项
 
-适用版本：**V1.9.0**\
-最后更新：2026-12-18
+适用版本：**V2.0**\
+最后更新：2026-12-19
 配套文档：[README-zh.md](./README-zh.md)、[README.md](./README.md)
 
 本文汇总开发、调试、日常使用与打包发布全过程中容易踩坑的地方。开始改代码或分发安装包前，建议先通读第 3、4、10、11 节。
@@ -26,6 +26,7 @@
 | `src/main/oauth.js` | OAuth PKCE、回环回调、令牌存储与刷新 |
 | `src/main/mcp.js` | `mcp.json`、MCP 子进程启停与日志、内置电脑操作 MCP 开关与自动启用 |
 | `src/main/computer.js` | 跨平台内置 Computer Use 后端：Windows MCP / macOS 原生协议 / Linux 底层桌面通信 |
+| `src/main/sandbox.js` | 沙盒模式后端与策略：Windows WSL、macOS/Linux Fedora Server 虚拟机、沙盒内文件/命令/联网、工作空间同步、/mnt /media、root、提权漏洞脚本、逃逸识别 |
 | `src/main/skills.js` | 扫描 `~/.dcb/skills` |
 | `src/renderer/js/chat.js` | 对话、斜杠命令、终端卡片、上下文环、思考框 |
 | `src/renderer/js/settings.js` | 供应商、OAuth、MCP、快捷键、通用、数据 |
@@ -113,13 +114,14 @@ DCB_HOME=/tmp/dcb-test npm start
 
 ## 4. 权限与自动审查（最容易出错）
 
-### 4.1 四档权限的实际行为
+### 4.1 权限档位的实际行为
 
 | 模式 | 能力 | 授权流程 |
 | --- | --- | --- |
 | `none` 无权限 | 仅只读**工作空间内**文件；禁止写、删、联网、终端 | 无 |
 | `normal` 普通权限 | 全部能力（工作空间内外文件、终端、联网） | **每一次**工具调用 / 终端命令都弹窗询问 |
 | `auto` 自动审查 | 全部能力 | 先由审查模型判断；放行则执行，可疑才弹窗 |
+| `sandbox` 沙盒模式 | 只在隔离的 Linux 沙盒（WSL / Fedora Server 虚拟机）内执行文件、命令、联网；不提供宿主机 `computer_*` 与 `install_mcp_server` | 沙盒内普通操作直接执行；`/mnt`、`/media`、提权漏洞脚本、逃逸强制停止；root 单次请求先交自动审查，风险或无法判断再询问用户 |
 | `full` 完全权限 | 全部能力，无限制 | 不审查、不询问 |
 
 - 权限**在主进程强制执行**，渲染层只负责展示。不要试图只改前端来“绕过”权限，`tools.js` 会重新校验。
@@ -133,7 +135,7 @@ DCB_HOME=/tmp/dcb-test npm start
 - 只有当前供应商或默认供应商存在**有效的**审查模型时，权限列表才显示「自动审查」。
 - 移除审查模型后，已选中的自动审查会自动回落到普通权限（写回配置）。
 - 审查模型调用超时 25 秒；超时、网络失败或返回无法解析时，一律按“可疑”处理，转交用户确认。
-- 审查模型只输出 `{"decision":"allow|review","reason":"..."}`。它只是建议，**不是沙箱**，可能被提示词注入或判断错误；高风险操作仍应人工确认。
+- 普通/自动审查的审查模型输出 `{"decision":"allow|review","reason":"..."}`；沙盒 root 审查还可输出 `pause`（访问 /mnt /media）、`exploit`（网络提权漏洞脚本）、`escape`（沙盒逃逸），主进程会分别映射为暂停/停止并删除漏洞文件/停止并询问是否删除虚拟机。审查模型只是建议，**不是安全边界**，可能被提示词注入或判断错误；高风险操作仍应人工确认。
 
 ### 4.3 授权范围与边界
 
@@ -151,6 +153,33 @@ DCB_HOME=/tmp/dcb-test npm start
   5. 审查/授权路径（普通与自动审查都必须经过）
 
   漏掉第 2 步会导致工具不可用；漏掉第 5 步会形成无授权的执行入口。
+
+### 4.4 沙盒模式（V2.0）
+
+- 入口：工作栏「权限」改为 `#permSelect` 下拉框（`app.js` 的 `openPermissionMenu` + `ui.js` 的 `openMenu`），选项由 `store.js` 的 `availablePermissions()` 提供；权限值写入 `config.ui.permission = 'sandbox'`。`settings.js` 数据页通过 `PERMISSIONS` 自动显示「沙盒模式」。
+- 启用门槛：`app.js` 的 `prepareSandboxForPermission()` 先调用 `sandbox:enable`，失败时 `showSandboxPrereqDialog` 弹窗列出缺失项并**不切换**权限；`config:save` 也会在首次切到 `sandbox` 时 `ensureReady()` 兜底。启动时 `verifySandboxOnBoot()` 如发现前置条件不满足会回落普通权限。
+- 前置检查（`sandbox.checkPrerequisites()`）：
+  - Windows：通过 PowerShell 查询 `Win32_ComputerSystem.HypervisorPresent` / `Win32_Processor.VirtualizationFirmwareEnabled`，并执行 `wsl --status` / `wsl -l -q`；要求虚拟化已开启、WSL 功能已启用。若没有默认 WSL 发行版（或没有任何发行版），不再阻止启用，而是返回 `wsl.needsInstall: true`，由启用流程自动安装最新版 Fedora WSL 并开启自动更新。
+  - macOS / Linux：macOS 查 `sysctl kern.hv_support`，Linux 查 `/dev/kvm`；另检查 `qemu-system-*`、`qemu-img`、`ssh` / `ssh-keygen` 与 cloud-init 配置盘工具（`hdiutil` / `xorriso` / `genisoimage` / `mkisofs`）。
+- 后端（`src/main/sandbox.js`）：
+  - Windows WSL：`probeWsl()` 的选择顺序是 ① 已存在的 `DgxayCode-Sandbox`；② 用户已设置的默认发行版（且确实已安装）；③ 两者都没有时标记 `needsInstall/needsDefault`，由 `installFedoraWsl()` 自动安装最新版 Fedora WSL 并设为默认。`wsl.ok` 在仅缺少发行版时仍为 `true`，`checkPrerequisites()` 的 detail 会说明将自动安装 Fedora。
+  - Fedora WSL 自动安装（Windows 无默认 WSL 时）：`resolveLatestFedoraVersion()` 解析 `dl.fedoraproject.org` 最新版本，`resolveFedoraWslImage(version, arch)` 从 `releases/<v>/Container/<x86_64|aarch64>/images/`（兼容旧路径 `WSL/<arch>/images/`）匹配 `Fedora-WSL-Base-*.wsl`（gzip 压缩的 rootfs tar，约 170MB）；下载到 `~/.dcb/sandbox/wsl/images/`，用 Node `zlib` 解压为 tar，再 `wsl.exe --import DgxayCode-Sandbox ~/.dcb/sandbox/wsl/DgxayCode-Sandbox <tar> --version 2` 导入；成功后删除临时归档，失败时保留明确错误。
+  - 导入后 `configureFedoraWsl()` 以 root 在该发行版内执行：创建 `dgxay` 用户与 `~/dgxay-workspace`，写 `/etc/dnf/automatic.conf`（`download_updates=yes`、`apply_updates=yes`），写 `/etc/wsl.conf`（`[boot] systemd=true`、`[user] default=dgxay`、`[automount] enabled=false`、`[interop] enabled=false`、`appendWindowsPath=false`），用 `dnf`/`microdnf` 安装 `dnf-automatic`；`wsl --terminate` 让配置生效后，再执行 `systemctl enable --now dnf-automatic.timer` 并用 `systemctl is-enabled` 校验，最后仅在 `needsDefault` 时 `wsl --set-default DgxayCode-Sandbox`。若导入成功但自动更新失败，state 保留 `autoUpdate:false`，下次启用会复用已导入发行版重试配置。安装成功后 state 写入 `wsl.fedoraVersion` / `autoUpdate:true` / `source:'fedora'`，`deleteVm()` 会 `--unregister` 该发行版并清理 `~/.dcb/sandbox/wsl/`。
+  - 已选定默认 WSL 发行版（非专用 Fedora）时保持原行为：以默认/首个发行版运行，不修改其 wsl.conf 与更新策略；若默认用户是 root，会在准备阶段创建非 root 的 `dgxay` 用户。沙盒目录 `$HOME/dgxay-workspace`。命令通过 `wsl.exe -d <distro> -u <user> -- bash -lc <script>` 执行，数据通过 stdin 传递，避免进程读取 `/mnt`。
+  - macOS / Linux 虚拟机：从 `dl.fedoraproject.org` 动态解析最新 Fedora Server 版本与 Cloud 镜像，下载到 `~/.dcb/sandbox/fedora-vm/disk.qcow2`，`qemu-img resize 20G`；cloud-init `user-data` 创建 `sandbox`（NOPASSWD sudo）与 SSH 公钥，安装 `curl` / `tar` / `dnf-automatic`，写入 `/etc/dnf/automatic.conf` 并启用 `dnf-automatic.timer`；QEMU（macOS `hvf` / Linux `kvm`，无头）端口转发 `127.0.0.1:22222 -> 22`，SSH 执行。AArch64 需要 `edk2-aarch64-code.fd` / `AAVMF_CODE.fd`。
+  - 退出应用只停止 QEMU，不删磁盘；`sandbox:delete-vm` 才删除磁盘/配置盘或清理 WSL 沙盒目录（专用发行版存在时才注销）。
+- 工具路由：`tools.js` 的 `PERMISSION_TOOLS.sandbox` 只包含 `list_directory`、`read_file`、`write_file`、`create_directory`、`delete_path`、`run_command`、`fetch_url`；`tools.execute()` 对沙盒直接走 `executeSandbox()`，文件/命令/联网全部转发到 `sandbox.js`，绝不落到宿主机。`computer_*` 在沙盒下直接抛 `escape` 事件；`install_mcp_server` 被拒绝；对话模式无工具。`!` 终端在 `main.js` 的 `runSandboxTerminal()` 中也走沙盒。系统提示 `systemPromptFor()` 会注入沙盒强制规则。
+- 工作空间同步：聊天开始前 `prepareWorkspace()` 用 `tar` 管道把工作空间复制进沙盒；每次写/删/命令/终端后 `flushWorkspace()` 把沙盒内容 tar 回宿主机并清理宿主端多余文件。`sandboxTree()` 读不到沙盒目录时直接报错取消同步，避免误删宿主工作空间；未成功 prepare 的 workspace 不会被 flush。所有路径由 `mapPath()` 映射到沙盒工作空间内，拒绝绝对系统路径与越界 `..`。
+- 策略（`sandbox.classifyOperation()`，按顺序先命中先生效；`recordOperation()` 先记录跨步骤上下文）：
+  1. `restricted-path`：同时检查命令、`args.path` / `args.cwd` 中的 `/mnt`、`/media`；抛出 `SandboxViolation`，`main.js` 广播 `sandbox:incident` 并中止当前请求（弹窗「任务已暂停」）。
+  2. `escape`：容器/虚拟化运行时、`mount`/`nsenter`/`chroot`、内核模块、`/proc/1/root`、`/dev/kvm|mem|sd*`、WSL 共享路径、宿主机 Windows 互操作程序、`10.0.2.2` / `192.168.122.1`、`vsock`/`9p` 等；`computer_*` 也算逃逸。弹窗给出「删除可能导致数据丢失 / 不删除的风险」，按钮「保留」/「删除」，删除调用 `sandbox:delete-vm` 并在成功后把权限切回 `normal`。
+  3. `exploit`：漏洞关键词 + 编译/执行，或 `EXPLOIT_SOURCE_RE`（`setuid(0)`、`execve("/bin/sh")` 等）出现在写入/命令中，或追踪到网络下载的漏洞文件后再编译/执行。`purgeExploitFiles()` 删除沙盒与宿主工作空间内被追踪/命名的漏洞文件，incident 的 `deleted` 列表随弹窗展示；跨步骤依赖 `ctx.sandboxTracker`（每次 `chat:send` 新建）。
+  4. `root`：`sudo` / `doas` / `pkexec` / `su -c` / `runuser` 等单次 root 请求，交 `main.js` 的 `requestSandboxRootApproval()`：调用 `reviewOperation({ sandbox: true })`（系统提示 `REVIEW_SYSTEM_SANDBOX`），`allow` 直接执行；`review`/未配置审查模型/审查失败 → `askUserApproval` 弹窗（`permission: 'sandbox'`）；审查返回 `pause`/`exploit`/`escape` 直接抛对应 incident。批准后 Windows 以 `wsl.exe -u root` 单次执行、虚拟机用 `sudo -n`，**不进入 root shell**；执行前会剥离命令开头的 `sudo` 及选项。
+  5. `switch`：`su`、`sudo -i/-s/-iu`、`sudo su`、`sudo bash|sh|zsh`、`sudo -u root bash` 等切换 root 身份/启动 root shell 的命令始终拒绝（普通错误，不执行）。
+- 事件与 UI：主进程广播 `sandbox:incident`（`app.js` 的 `handleSandboxIncident()` 弹窗，逃逸弹窗含两种风险说明与删除/保留选择）、`sandbox:event`（`handleSandboxEvent()` 更新下拉框「准备沙盒中 xx%」进度）；`preload.js` 暴露 `sandboxStatus` / `sandboxEnable` / `sandboxDeleteVm` / `onSandboxEvent` / `onSandboxIncident`。root 用户确认复用 `permission:request`，`app.js` 的 `handlePermissionRequest()` 针对 `permission === 'sandbox'` 显示专门说明。
+- 状态文件：`~/.dcb/sandbox/state.json`（WSL 发行版/用户/工作目录；虚拟机版本/arch/镜像 URL/端口/pid）。`~/.dcb/sandbox/fedora-vm/` 存 `disk.qcow2`、`seed.iso`、`qemu.log`；SSH 密钥 `~/.dcb/sandbox/id_ed25519`。
+- 测试专用：`DCB_SANDBOX_SIMULATE=1` 使用 `~/.dcb/sandbox-sim/workspace` 与本机 `bash` 模拟沙盒（`DCB_SANDBOX_SIM_PREREQ=virt|wsl` 可模拟前置失败，`wsl-empty` / `wsl-nodefault` 可模拟“没有默认 WSL 发行版”（后者带一个未设为默认的 Ubuntu），触发模拟 Fedora WSL 安装与进度事件；`DCB_FEDORA_VERSION` 可固定版本，`DCB_SANDBOX_VM_PORT/MEMORY/CPUS` 可覆盖虚拟机参数）。**模拟模式没有任何隔离**，仅用于逻辑回归；不要当成安全特性或写进正式说明。
+- 已知边界：策略识别是启发式 + 审查模型，不能替代真正的虚拟化安全边界；WSL 发行版本体共享内核，禁止 `/mnt`、`/media` 与 root 切换依赖工具调用层拦截而非内核强制（自动安装的 Fedora WSL 另外关闭了 automount/interop）；Windows 默认发行版场景删除虚拟机只会清理沙盒工作空间而非注销用户发行版；Fedora 下载未做 GPG/校验和验证（仅 HTTPS）；自动安装 Fedora WSL 需要网络（镜像约 170MB）、足够的磁盘空间（解压与 ext4.vhdx）、支持 `--import --version 2` 与 `systemd` 的现代 WSL；用户已有默认 WSL 发行版时不会强制替换为 Fedora；Linux `/dev/kvm` 与 macOS 虚拟机依赖真实平台环境，Windows 上只能验证 WSL 检测/模拟安装/应拦截逻辑；本项目不含 Android 版本。
 
 ---
 
@@ -268,7 +297,7 @@ DCB_HOME=/tmp/dcb-test npm start
 - 外部 MCP 不会随应用启动自动运行；每次启动应用后需要手动点「启动」。退出应用会尝试停止所有 MCP 子进程：Windows 使用 `taskkill /T /F`，其他平台先 `SIGTERM`，3 秒后 `SIGKILL`。
 - 让 AI 安装外部 MCP 时，`install_mcp_server` 只写配置并提示你去设置页启动；它不会伪造“已启动”。
 
-### 9.1 内置电脑操作 MCP（V1.9）
+### 9.1 内置电脑操作 MCP
 
 - 实现位于 `src/main/computer.js`，不启动子进程，按 `process.platform` 选择后端：
   - `win32`：`builtin:windows-mcp`，显示名 **Windows MCP**；PowerShell + Win32 `SendInput` / `System.Drawing`（截屏、鼠标、键盘、窗口、剪贴板、打开应用、桌面信息）。
@@ -303,8 +332,9 @@ DCB_HOME=/tmp/dcb-test npm start
 - **模式切换**：左上角 `#btnMode`（Chat / Work 下拉）是唯一入口；输入框工具条里的 `#modeHintBtn` 复用同一个菜单，只是锚点不同。菜单项带 `desc` 时由 `openMenu` 渲染成两行，不要再写第二套下拉。
 - 参考稿里没有对应功能的入口（图像、购物、插件、套餐、帮助、深度研究、登录）已删除，不要加回来。
 - 没有前端构建，也没有热更新；改完 HTML/CSS/JS 需要重新加载窗口（开发时可用开发者工具刷新）。
-- HTML 的 `id` 与渲染层强耦合；重命名 `#input`、`#sendBtn`、`#permList`、`#setBody` 等会导致功能静默失效，改结构后全局搜索引用。
+- HTML 的 `id` 与渲染层强耦合；重命名 `#input`、`#sendBtn`、`#permSelect`、`#setBody` 等会导致功能静默失效，改结构后全局搜索引用。
 - 新增按钮/菜单优先复用现有 `btn`、`menu`、`modal` 组件类，避免出现第二套视觉语言。弹窗结构是 `.modal-shell`（持有投影与宽度）包 `.modal`（被裁切的本体），改弹窗时两者都要顾到。
+- 工作栏权限模式是下拉框 `#permSelect`（`chat.js` 的 `refreshPermissionSelect()` 更新文案/忙碌态，`.is-sandbox` 显示绿点），不要改回按钮组；新增权限档位需同时更新 `store.js` 的 `PERMISSIONS`/`availablePermissions()`、`app.js` 的 `setPermission()` 与 `main.js` 的系统提示/权限校验。
 - Markdown 渲染使用本地实现；不要直接把未转义的用户内容插入 `innerHTML`，新增渲染逻辑时保持转义。
 - 流式输出走 `streamfx.js`：按 Markdown 顶层块做增量更新，只给新增字符包 `.fx-ch`。不要改回“每帧重建整段 innerHTML”，那样每个字都会重复触发模糊动画，整段文字会一直发抖。
 - 思考框用 `.reasoning-fold` 的 `grid-template-rows: 0fr → 1fr` 展开，不要用 JS 量高度；计时数字用 `.rs-time`（Noto Sans + tabular-nums）。
@@ -326,7 +356,7 @@ DCB_HOME=/tmp/dcb-test npm start
 
 ### 11.1 版本号要改全
 
-版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V1.9.0` / `DgxayCode/1.9.0`）：
+版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V2.0` / `DgxayCode/2.0.0`）：
 
 - `package.json` → `version`
 - `package-lock.json` → 根 `version` 与 `packages[""].version`
@@ -401,7 +431,7 @@ python scripts/make-deb.py
 
 - 所有 UI/权限测试使用 `DCB_HOME` 指向临时目录，结束后删除；不要污染真实 `~/.dcb`。
 - 模型调用优先用本地 mock server 验证流式、工具调用、错误码；真实 API 只做最后确认，避免费用与密钥泄露。
-- 权限改动至少覆盖矩阵：`none` 写/删/联网/终端全部拒绝；`normal` 每次询问且拒绝后不执行；`auto` 放行与转人工两条路径；`full` 直接执行。
+- 权限改动至少覆盖矩阵：`none` 写/删/联网/终端全部拒绝；`normal` 每次询问且拒绝后不执行；`auto` 放行与转人工两条路径；`full` 直接执行；`sandbox` 走 `DCB_SANDBOX_SIMULATE=1` 验证工具只落到模拟沙盒、`/mnt` `/media` 暂停、root 审查放行/转人工/拒绝、漏洞脚本停止并删文件、逃逸弹窗与删除环境、前置失败阻止启用。
 - 协议改动至少覆盖三种协议的文本流、工具调用、工具结果回传、非流式请求。
 - OAuth 改动至少覆盖：回环回调、手动授权码、state 不匹配、令牌刷新、断开连接。
 - 打包后必须实际启动一次安装版，确认资源路径、图标、版本号与开发环境一致；只测 `npm start` 不够。
@@ -433,6 +463,7 @@ done
 - 配置与对话明文存储；OAuth 令牌在支持时加密。
 - 审查模型是 LLM，判断可能出错，不能替代人工审查。
 - OAuth 订阅令牌能否用于推理取决于平台策略，可能被拒绝。
+- 沙盒模式依赖 Windows 虚拟化 + WSL 发行版或 macOS/Linux 虚拟化 + QEMU/SSH/cloud-init 工具；Fedora 镜像下载、首次 cloud-init 启动与自动更新需要网络与时间。策略检查为启发式 + 审查模型，不是内核级隔离；项目不包含 Android 版本。
 
 ---
 
@@ -441,7 +472,8 @@ done
 - [ ] `~/.dcb` 未被打包进产物，仓库中没有 `config.json` / `oauth.json` / `mcp.json`
 - [ ] 截图、日志、README 中没有真实 API Key、OAuth 令牌、本地隐私路径
 - [ ] 版本号在 `package.json`、界面、README、产物文件名中一致
-- [ ] 四档权限的人工测试全部通过，拒绝路径确实不执行
+- [ ] 各权限档位（含沙盒模式）的人工测试全部通过，拒绝路径确实不执行
+- [ ] 沙盒模式真机前台条件检查、root 审查、/mnt /media 暂停、漏洞文件删除、逃逸删除弹窗均已验证（未验证平台需在发布说明注明）
 - [ ] 自动审查未配置时不会显示该模式，且会回落到普通权限
 - [ ] 三种协议至少各跑通一次工具调用
 - [ ] `npm start` 与打包版都能启动，无 CSP/资源 404

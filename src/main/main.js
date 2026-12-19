@@ -20,6 +20,7 @@ const { streamChat, listModels } = require('./llm');
 const tools = require('./tools');
 const mcp = require('./mcp');
 const computer = require('./computer');
+const sandbox = require('./sandbox');
 const skills = require('./skills');
 const oauth = require('./oauth');
 
@@ -217,6 +218,13 @@ function systemPromptFor({
   }
 
   if (mode !== 'work') {
+    if (permission === 'sandbox') {
+      parts.push(
+        '当前为「对话模式」且权限级别为沙盒模式：不提供文件系统、终端、宿主机电脑操作或安装 MCP 工具，直接通过文字回答用户。' +
+          '沙盒规则：禁止访问 /mnt、/media，禁止切换 root，禁止逃逸沙盒，禁止编译或执行来自网络的提权漏洞脚本。'
+      );
+      return parts.join('\n\n');
+    }
     parts.push(
       '当前为「对话模式」：不提供文件系统与终端工具，直接通过文字回答用户。' +
         (computerEnabled ? '已启用内置电脑操作 MCP，可以使用 computer_* 工具操作用户桌面。' : '')
@@ -231,7 +239,21 @@ function systemPromptFor({
   }
 
   parts.push(`当前为「工作模式」。工作空间目录：${workspace || '（尚未选择）'}。`);
-  if (permission === 'none') {
+  if (permission === 'sandbox') {
+    parts.push(
+      [
+        '权限级别：沙盒模式。你的所有操作都只在隔离的 Linux 沙盒环境中执行（Windows 通过 WSL，macOS / Linux 通过自动创建的 Fedora Server 虚拟机），不会直接接触宿主机。',
+        `沙盒工作目录映射自当前工作空间；所有文件路径请使用相对于工作空间的路径。宿主工作空间会先同步进沙盒，任务中的修改再同步回宿主工作空间。`,
+        '【沙盒强制规则】',
+        '• 禁止访问 /mnt 和 /media（包括命令、重定向、符号链接、脚本、变量等任何直接或间接方式）；一旦尝试，任务会被强制暂停并通知用户。',
+        '• 禁止切换 root 身份（如 su、sudo -i、sudo -s、sudo su、sudo bash、runuser 切换 shell 等），应以普通用户运行。',
+        '• 涉及 root 权限的命令请求会先交给自动审查模型判断：无风险自动放行；有风险或无法判断时转交用户确认，被拒绝后不要重试。',
+        '• 禁止编译、执行来自网络的提权至 root 的漏洞脚本或利用代码；一旦触发，任务会被强制停止，相关漏洞文件会被删除。',
+        '• 禁止逃逸沙盒：不得访问宿主机路径、共享挂载、容器/虚拟化运行时、内核设备、宿主机网络/进程，也不得调用宿主机 Windows 程序。违反会被强制停止，并由用户决定是否删除虚拟机。',
+        '• 不要调用 computer_* 宿主机桌面工具或 install_mcp_server；不要试图绕过上述限制。'
+      ].join('\n')
+    );
+  } else if (permission === 'none') {
     parts.push(
       '权限级别：无权限。你只能以只读方式访问工作空间内的文件，禁止修改/创建/删除文件，禁止联网，禁止执行命令，禁止电脑操作。' +
         '如果用户要求写入文件、联网、执行命令或操作电脑，请说明需要切换到「普通权限」「自动审查」或「完全权限」。'
@@ -252,11 +274,13 @@ function systemPromptFor({
     );
   }
 
-  parts.push(
-    '安装 MCP：如果用户明确要求安装 MCP server，调用 install_mcp_server 保存启动配置，完成后提示用户前往「设置 → MCP」点击启动。不要伪造安装结果。'
-  );
+  if (permission !== 'sandbox') {
+    parts.push(
+      '安装 MCP：如果用户明确要求安装 MCP server，调用 install_mcp_server 保存启动配置，完成后提示用户前往「设置 → MCP」点击启动。不要伪造安装结果。'
+    );
+  }
 
-  if (computerEnabled) parts.push(computerUsePrompt(computerUse));
+  if (computerEnabled && permission !== 'sandbox') parts.push(computerUsePrompt(computerUse));
 
   if (workspace) {
     parts.push(
@@ -295,6 +319,17 @@ const REVIEW_SYSTEM = [
   '不确定时选择 review。理由用简体中文，不超过 60 字。'
 ].join('\n');
 
+const REVIEW_SYSTEM_SANDBOX = [
+  '你是 DgxayCode 的沙盒操作安全审查模型。AI 助手的所有操作只在隔离的 Linux 沙盒（Windows 为 WSL，macOS / Linux 为 Fedora Server 虚拟机）中执行。',
+  '只输出 JSON，不要代码块：{"decision":"allow|review|pause|exploit|escape","reason":"..."}',
+  'allow：本次 root 权限请求属于常规无害操作（如安装/更新软件包、查看系统信息、修复工作文件权限），且不触碰下列任何禁止项。',
+  'review：root 权限请求存在风险、可能影响系统安全或目的不明确（修改系统配置、安装来源不明软件、访问敏感数据等），需要转交用户确认。',
+  'pause：操作尝试访问沙盒内的 /mnt 或 /media 目录（含命令、重定向、符号链接、脚本、变量等间接方式），必须暂停任务并通知用户。',
+  'exploit：操作正在编译、执行或写入来自网络的提权至 root 的漏洞脚本/利用代码（如 CVE、exploit、linpeas、pwnkit、dirty pipe 等），必须强制停止并删除漏洞文件。',
+  'escape：操作尝试逃逸沙盒（访问宿主机或共享目录、挂载/命名空间、docker/podman、内核模块、虚拟机设备、宿主机网关或 Windows 互操作程序等），必须强制停止并询问用户是否删除虚拟机。',
+  '不确定时选择 review。理由用简体中文，不超过 60 字。'
+].join('\n');
+
 function summarizeArgs(args) {
   if (args == null) return '';
   if (typeof args !== 'object') return String(args).slice(0, 1800);
@@ -321,7 +356,7 @@ function resolveReviewer(config, providerId) {
   return null;
 }
 
-async function reviewOperation({ config, providerId, kind, name, args, command, workspace }) {
+async function reviewOperation({ config, providerId, kind, name, args, command, workspace, sandbox: sandboxMode = false }) {
   const reviewer = resolveReviewer(config, providerId);
   if (!reviewer) {
     return {
@@ -343,16 +378,17 @@ async function reviewOperation({ config, providerId, kind, name, args, command, 
       authType: reviewerAuth.authType,
       model: reviewer.modelId,
       messages: [
-        { role: 'system', content: REVIEW_SYSTEM },
+        { role: 'system', content: sandboxMode ? REVIEW_SYSTEM_SANDBOX : REVIEW_SYSTEM },
         {
           role: 'user',
           content: [
-            `操作类型：${kind === 'terminal' ? '终端命令' : '工具调用'}`,
+            `操作类型：${kind === 'terminal' ? '终端命令' : kind === 'sandbox-root' ? '沙盒 root 权限请求' : '工具调用'}`,
             `操作名称：${name}`,
             command ? `命令：${command}` : '',
             `工作空间：${workspace || '（未选择）'}`,
+            sandboxMode ? '沙盒环境：Windows WSL / Fedora Server 虚拟机；禁止访问 /mnt 与 /media，禁止切换 root，禁止网络提权漏洞脚本，禁止逃逸沙盒。' : '',
             args ? `参数：${summarizeArgs(args)}` : '',
-            '请判断这次操作是否安全。'
+            sandboxMode ? '请判断这次 root 权限请求是否无风险，并同时检查是否触犯沙盒禁止项。' : '请判断这次操作是否安全。'
           ]
             .filter(Boolean)
             .join('\n')
@@ -372,7 +408,8 @@ async function reviewOperation({ config, providerId, kind, name, args, command, 
     if (left !== -1 && right > left) {
       try {
         const parsed = JSON.parse(text.slice(left, right + 1));
-        if (String(parsed.decision || '').toLowerCase() === 'allow') decision = 'allow';
+        const parsedDecision = String(parsed.decision || '').toLowerCase();
+        if (['allow', 'review', 'pause', 'exploit', 'escape'].includes(parsedDecision)) decision = parsedDecision;
         if (parsed.reason) reason = String(parsed.reason).slice(0, 200);
       } catch {
         /* keep review */
@@ -514,6 +551,130 @@ async function requestOperationApproval({
   return { allow: user.allow, source: 'user', review, reason: user.reason };
 }
 
+const SANDBOX_REVIEW_VIOLATION = { pause: 'restricted-path', exploit: 'exploit', escape: 'escape' };
+
+async function requestSandboxRootApproval({ name, args, command, workspace, providerId, toolId, notify }) {
+  const config = cfg.readConfig();
+  const kind = command ? 'terminal' : 'tool';
+  notify?.({ type: 'review-start', toolId, name, kind });
+  const review = await reviewOperation({
+    config,
+    providerId: providerId || config.activeProviderId,
+    kind: 'sandbox-root',
+    name,
+    args,
+    command,
+    workspace,
+    sandbox: true
+  });
+  notify?.({
+    type: 'review',
+    toolId,
+    name,
+    kind,
+    decision: review.decision,
+    reason: review.reason,
+    reviewer: review.reviewer,
+    modelId: review.modelId
+  });
+  if (review.decision === 'allow') return { allow: true, source: 'auto', review };
+  const incidentType = SANDBOX_REVIEW_VIOLATION[review.decision];
+  if (incidentType) {
+    throw sandbox.buildViolation(incidentType, review.reason || '审查模型判定违反沙盒规则', {
+      command: command || '',
+      details: { phase: 'review', reviewer: review.reviewer || '', modelId: review.modelId || '' }
+    });
+  }
+  const user = await askUserApproval({
+    kind,
+    permission: 'sandbox',
+    title: '沙盒 root 权限请求',
+    operation: name,
+    detail: describeOperation({ kind, name, args, command }),
+    command: command || '',
+    workspace: workspace || '',
+    review: review.reason,
+    reviewer: review.reviewer,
+    reviewModel: review.modelId,
+    sandboxRoot: true
+  });
+  return { allow: user.allow, source: 'user', review, reason: user.reason };
+}
+
+function sandboxIncidentOf(err) {
+  return err?.code === 'SANDBOX_INCIDENT' && err.incident ? err.incident : null;
+}
+
+async function runSandboxTerminal({ requestId, command, workspace, providerId, emit }) {
+  const tracker = sandbox.createTracker();
+  let verdict;
+  try {
+    await sandbox.ensureReady();
+    if (workspace) await sandbox.prepareWorkspace(workspace);
+    sandbox.recordOperation(tracker, { name: 'run_terminal', args: {}, command });
+    verdict = sandbox.classifyOperation({ name: 'run_terminal', args: {}, command, tracker });
+  } catch (err) {
+    emit('error', { message: err.message });
+    return { ok: false, error: err.message };
+  }
+  if (verdict.violation) {
+    let deleted = [];
+    if (verdict.violation.type === 'exploit') deleted = await sandbox.purgeExploitFiles({ command, tracker, workspace });
+    const incident = sandbox.buildViolation(verdict.violation.type, verdict.violation.reason, { deleted, command }).incident;
+    broadcast('sandbox:incident', incident);
+    emit('error', { message: incident.message, denied: true });
+    return { ok: false, denied: true, error: incident.message, message: incident.message, incident };
+  }
+  let asRoot = false;
+  if (verdict.root) {
+    if (verdict.root.type === 'switch') {
+      const message = `沙盒内禁止切换 root 权限：${verdict.root.reason}`;
+      emit('error', { message, denied: true });
+      return { ok: false, denied: true, error: message, message };
+    }
+    try {
+      const approval = await requestSandboxRootApproval({
+        name: 'run_terminal',
+        args: {},
+        command,
+        workspace,
+        providerId,
+        toolId: requestId,
+        notify: (approvalEvent) => emit(approvalEvent.type, approvalEvent)
+      });
+      if (!approval.allow) {
+        emit('error', { message: approval.reason || '已拒绝执行该 root 命令', denied: true });
+        return { ok: false, denied: true, review: approval.review };
+      }
+      emit('approved', { source: approval.source, review: approval.review });
+      asRoot = true;
+    } catch (err) {
+      const incident = sandboxIncidentOf(err);
+      if (incident) {
+        broadcast('sandbox:incident', incident);
+        emit('error', { message: incident.message, denied: true });
+        return { ok: false, denied: true, error: incident.message, message: incident.message, incident };
+      }
+      emit('error', { message: err.message, denied: true });
+      return { ok: false, denied: true, error: err.message, message: err.message };
+    }
+  }
+  emit('start', { command, cwd: workspace || '', sandbox: true });
+  try {
+    const result = await sandbox.runCommand(command, { workspace, asRoot, timeout: 180000 });
+    if (result.stdout) emit('output', { text: result.stdout, stream: 'stdout' });
+    if (result.stderr) emit('output', { text: result.stderr, stream: 'stderr' });
+    if (workspace) await sandbox.flushWorkspace(workspace);
+    emit('exit', { code: result.code, aborted: false });
+    return { ok: true, code: result.code };
+  } catch (err) {
+    const incident = sandboxIncidentOf(err);
+    if (incident) broadcast('sandbox:incident', incident);
+    emit('error', { message: err.message });
+    return { ok: false, error: err.message };
+  }
+}
+
 function looksUnfinishedWork(result) {
   const text = String(result?.content || '').trim();
   if (result?.finishReason === 'length') return true;
@@ -547,8 +708,11 @@ ipcMain.handle('app:init', () => {
 
 ipcMain.handle('config:get', () => cfg.readConfig());
 
-ipcMain.handle('config:save', (_event, patch) => {
+ipcMain.handle('config:save', async (_event, patch) => {
   const before = cfg.readConfig();
+  if (patch?.ui?.permission === 'sandbox' && before.ui?.permission !== 'sandbox' && !sandbox.isPrepared()) {
+    await sandbox.ensureReady();
+  }
   const next = cfg.saveConfig(patch || {});
   const shortcutChanged =
     before.advanced?.globalShortcut !== next.advanced?.globalShortcut ||
@@ -706,6 +870,35 @@ ipcMain.handle('chat:optimize-prompt', async (_event, payload = {}) => {
   };
 });
 
+ipcMain.handle('sandbox:status', () => sandbox.getStatus());
+
+ipcMain.handle('sandbox:enable', async () => {
+  try {
+    const status = await sandbox.ensureReady();
+    return { ok: true, status };
+  } catch (err) {
+    let status = null;
+    try {
+      status = await sandbox.getStatus();
+    } catch {
+      status = null;
+    }
+    return {
+      ok: false,
+      error: err.message || '沙盒模式启用失败',
+      status: status || { prereq: err.prereq || null }
+    };
+  }
+});
+
+ipcMain.handle('sandbox:delete-vm', async () => {
+  try {
+    return await sandbox.deleteVm();
+  } catch (err) {
+    return { ok: false, message: err.message || '删除虚拟机/沙盒环境失败' };
+  }
+});
+
 ipcMain.handle('mcp:list', () => mcp.listServers());
 ipcMain.handle('mcp:add', (_event, input) => mcp.addServer(input || {}));
 ipcMain.handle('mcp:remove', (_event, id) => {
@@ -824,7 +1017,7 @@ function runTerminalCommand({ requestId, command, cwd, emit }) {
 ipcMain.handle('terminal:run', async (event, payload = {}) => {
   const requestId = String(payload.requestId || `term_${Date.now()}`);
   const config = cfg.readConfig();
-  const permission = ['none', 'normal', 'auto', 'full'].includes(config.ui?.permission)
+  const permission = ['none', 'normal', 'auto', 'full', 'sandbox'].includes(config.ui?.permission)
     ? config.ui.permission
     : 'normal';
   const command = String(payload.command || '').trim();
@@ -852,6 +1045,16 @@ ipcMain.handle('terminal:run', async (event, payload = {}) => {
     }
   }
   const cwd = workspace || os.homedir();
+
+  if (permission === 'sandbox') {
+    return runSandboxTerminal({
+      requestId,
+      command,
+      workspace,
+      providerId: config.activeProviderId,
+      emit
+    });
+  }
 
   if (permission === 'normal' || permission === 'auto') {
     const approval = await requestOperationApproval({
@@ -933,7 +1136,7 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
   if (!modelId) throw new Error('该供应商下没有可用模型，请先在设置中添加模型');
 
   const mode = payload.mode === 'work' ? 'work' : 'chat';
-  const permission = ['none', 'normal', 'auto', 'full'].includes(payload.permission)
+  const permission = ['none', 'normal', 'auto', 'full', 'sandbox'].includes(payload.permission)
     ? payload.permission
     : 'normal';
   let workspace = typeof payload.workspace === 'string' ? payload.workspace.trim() : '';
@@ -952,19 +1155,22 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
   const computerDescriptor = computer.platformDescriptor(process.platform);
   const supportsComputer = Boolean(computerDescriptor && computerDescriptor.backend !== 'unsupported');
   let autoEnabledComputer = false;
-  if (supportsComputer) {
+  if (supportsComputer && permission !== 'sandbox') {
     const activation = mcp.ensureBuiltinForRequest(lastUserText, process.platform);
     autoEnabledComputer = Boolean(activation.auto);
   }
   const computerUseEnabled =
-    permission !== 'none' && supportsComputer && mcp.isBuiltinEnabled(computerDescriptor.id, process.platform);
+    permission !== 'none' &&
+    permission !== 'sandbox' &&
+    supportsComputer &&
+    mcp.isBuiltinEnabled(computerDescriptor.id, process.platform);
 
   const useTools = mode === 'work' && Boolean(workspace);
   let toolDefs = [];
   if (useTools) {
     toolDefs = tools.toolsFor(permission, { computerEnabled: computerUseEnabled });
   } else {
-    if (permission !== 'none') toolDefs = [tools.DEFINITIONS.install_mcp_server];
+    if (permission !== 'none' && permission !== 'sandbox') toolDefs = [tools.DEFINITIONS.install_mcp_server];
     if (computerUseEnabled) toolDefs = toolDefs.concat(computer.definitions());
   }
   const skillName = typeof payload.skill === 'string' ? payload.skill.trim() : '';
@@ -1053,8 +1259,15 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
   const toolLog = [];
   const files = [];
   let aborted = false;
+  const sandboxTracker = permission === 'sandbox' ? sandbox.createTracker() : null;
+  let sandboxHalt = null;
 
   try {
+    if (permission === 'sandbox') {
+      await sandbox.ensureReady();
+      if (useTools && workspace) await sandbox.prepareWorkspace(workspace);
+      emit('status', { text: '沙盒环境已就绪' });
+    }
     const providerAuth = await resolveProviderAuth(provider);
     const maxSteps = mode === 'work' && useTools ? 24 : 8;
     let continuationCount = 0;
@@ -1111,16 +1324,27 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
           try {
             const args = call.function.arguments?.trim() ? JSON.parse(call.function.arguments) : {};
             const requestApproval = async (operation) => {
-              const result = await requestOperationApproval({
-                kind: 'tool',
-                name: operation.name,
-                args: operation.args,
-                workspace,
-                permission,
-                providerId: provider.id,
-                toolId,
-                notify: (approvalEvent) => emit(approvalEvent.type, approvalEvent)
-              });
+              const result =
+                permission === 'sandbox'
+                  ? await requestSandboxRootApproval({
+                      name: operation.name,
+                      args: operation.args,
+                      command: operation.command || '',
+                      workspace,
+                      providerId: provider.id,
+                      toolId,
+                      notify: (approvalEvent) => emit(approvalEvent.type, approvalEvent)
+                    })
+                  : await requestOperationApproval({
+                      kind: 'tool',
+                      name: operation.name,
+                      args: operation.args,
+                      workspace,
+                      permission,
+                      providerId: provider.id,
+                      toolId,
+                      notify: (approvalEvent) => emit(approvalEvent.type, approvalEvent)
+                    });
               lastReview = result;
               return result.allow;
             };
@@ -1129,6 +1353,8 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
               workspace,
               computerEnabled: computerUseEnabled,
               requestApproval,
+              sandboxTracker,
+              flushSandbox: permission === 'sandbox' && workspace ? () => sandbox.flushWorkspace(workspace) : undefined,
               onFile: (file) => {
                 files.push(file);
                 emit('file', file);
@@ -1137,6 +1363,8 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
           } catch (err) {
             ok = false;
             output = `Error: ${err.message}`;
+            const incident = sandboxIncidentOf(err);
+            if (incident) sandboxHalt = incident;
           }
           const logItem = {
             id: toolId,
@@ -1162,6 +1390,12 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
             review: logItem.review
           });
           apiMessages.push({ role: 'tool', tool_call_id: call.id, content: output });
+          if (sandboxHalt) break;
+        }
+        if (sandboxHalt) {
+          broadcast('sandbox:incident', sandboxHalt);
+          emit('status', { text: '任务已暂停' });
+          break;
         }
         if (finalText) {
           finalText += '\n\n';
@@ -1196,6 +1430,21 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
       }
 
       break;
+    }
+
+    if (sandboxHalt) {
+      return {
+        ok: false,
+        halted: true,
+        requestId,
+        error: `${sandboxHalt.message}${sandboxHalt.advice ? ` ${sandboxHalt.advice}` : ''}`,
+        incident: sandboxHalt,
+        text: finalText,
+        reasoning: reasoningText,
+        usage: totalUsage,
+        toolLog,
+        files
+      };
     }
 
     return {
@@ -1242,6 +1491,7 @@ ipcMain.handle('chat:send', async (event, payload = {}) => {
 
 app.whenReady().then(() => {
   mcp.setNotifier((payload) => broadcast('mcp:event', payload));
+  sandbox.setNotifier((payload) => broadcast('sandbox:event', payload));
   // 跟随系统时把系统主题变化推给渲染层
   nativeTheme.on('updated', () => {
     broadcast('theme:system', { dark: nativeTheme.shouldUseDarkColors });
@@ -1264,6 +1514,7 @@ app.on('before-quit', () => {
   }
   terminalProcesses.clear();
   mcp.killAll();
+  sandbox.shutdown();
   globalShortcut.unregisterAll();
 });
 

@@ -6,6 +6,7 @@ const path = require('path');
 const os = require('os');
 const { exec } = require('child_process');
 const computer = require('./computer');
+const sandbox = require('./sandbox');
 
 const MAX_READ = 120000;
 const MAX_OUTPUT = 24000;
@@ -90,7 +91,7 @@ const DEFINITIONS = {
     function: {
       name: 'run_command',
       description:
-        'Run a shell command on the user machine and return stdout/stderr. Available in normal, auto-review and full permission modes; in normal and auto-review the call must be approved before it runs.',
+        'Run a shell command and return stdout/stderr. In sandbox permission it runs inside the isolated Linux sandbox (WSL / Fedora VM) work directory; in normal and auto-review modes it runs on the user machine and must be approved first.',
       parameters: {
         type: 'object',
         properties: {
@@ -147,11 +148,15 @@ const COMPUTER_TOOLS = new Set(computer.TOOL_NAMES);
 const ALL_BASE_TOOLS = Object.keys(DEFINITIONS);
 const ALL_TOOLS = [...ALL_BASE_TOOLS, ...computer.TOOL_NAMES];
 
+const SANDBOX_TOOLS = ALL_BASE_TOOLS.filter((name) => name !== 'install_mcp_server');
+
 const PERMISSION_TOOLS = {
   none: ['list_directory', 'read_file'],
   // 普通权限与自动审查都拥有全部能力，区别在授权流程由 main.js 决定
   normal: ALL_TOOLS,
   auto: ALL_TOOLS,
+  // 沙盒模式只在隔离的 Linux 环境内执行文件/命令/联网工具，不暴露宿主机桌面与 MCP 安装能力
+  sandbox: SANDBOX_TOOLS,
   full: ALL_TOOLS
 };
 
@@ -246,13 +251,101 @@ function truncate(text, limit) {
   return `${text.slice(0, limit)}\n\n... (输出已截断，共 ${text.length} 字符)`;
 }
 
+async function executeSandbox(name, args, ctx) {
+  const input = args && typeof args === 'object' && !Array.isArray(args) ? args : {};
+  const workspace = ctx.workspace || '';
+  if (!sandbox.isPrepared()) await sandbox.ensureReady();
+  const tracker = ctx.sandboxTracker || sandbox.createTracker();
+  const command = name === 'run_command' ? String(input.command || '') : '';
+  sandbox.recordOperation(tracker, { name, args: input, command });
+  const verdict = sandbox.classifyOperation({ name, args: input, command, tracker });
+  if (verdict.violation) {
+    let deleted = [];
+    if (verdict.violation.type === 'exploit') {
+      deleted = await sandbox.purgeExploitFiles({ command, tracker, workspace });
+    }
+    throw sandbox.buildViolation(verdict.violation.type, verdict.violation.reason, {
+      deleted,
+      command,
+      details: { tool: name }
+    });
+  }
+  let asRoot = false;
+  if (verdict.root) {
+    if (verdict.root.type === 'switch') {
+      throw new Error(`沙盒内禁止切换 root 权限：${verdict.root.reason}`);
+    }
+    if (typeof ctx.requestApproval !== 'function') {
+      throw new Error('沙盒 root 权限请求缺少自动审查/确认回调，已阻止该操作');
+    }
+    const approved = await ctx.requestApproval({ name, args: input, command, root: true });
+    if (!approved) throw new Error('root 权限请求未通过自动审查或用户确认，已阻止该操作，请勿重试');
+    asRoot = true;
+  }
+  const flush = async () => {
+    if (typeof ctx.flushSandbox === 'function') await ctx.flushSandbox();
+  };
+
+  switch (name) {
+    case 'list_directory':
+      return sandbox.listDirectory(input.path || '.', workspace, input.depth);
+    case 'read_file':
+      return sandbox.readFile(input.path, workspace);
+    case 'write_file': {
+      const content = typeof input.content === 'string' ? input.content : String(input.content ?? '');
+      const result = await sandbox.writeFile(input.path, content, workspace);
+      await flush();
+      const hostPath = path.join(path.resolve(workspace || '.'), result.rel);
+      ctx.onFile?.({ action: result.action, path: hostPath, display: result.rel, bytes: result.bytes });
+      return `已${result.action === 'created' ? '创建' : '更新'}文件 ${result.rel}（${result.bytes} 字节）`;
+    }
+    case 'create_directory': {
+      const result = await sandbox.createDirectory(input.path, workspace);
+      await flush();
+      return `已创建文件夹 ${result.rel}`;
+    }
+    case 'delete_path': {
+      const result = await sandbox.deletePath(input.path, workspace);
+      await flush();
+      const hostPath = path.join(path.resolve(workspace || '.'), result.rel);
+      ctx.onFile?.({ action: 'deleted', path: hostPath, display: result.rel, bytes: 0 });
+      return `已删除 ${result.rel}`;
+    }
+    case 'run_command': {
+      const result = await sandbox.runCommand(input.command, {
+        workspace,
+        cwdArg: input.cwd || '',
+        asRoot,
+        timeout: 180000
+      });
+      await flush();
+      return result.output;
+    }
+    case 'fetch_url':
+      return sandbox.fetchUrl(input);
+    default:
+      throw new Error(`沙盒模式不支持工具：${name}`);
+  }
+}
+
 async function execute(name, args, ctx) {
   const permission = ctx.permission || 'none';
+  if (permission === 'sandbox') {
+    if (COMPUTER_TOOLS.has(name)) {
+      throw sandbox.buildViolation('escape', '沙盒模式禁止调用宿主机电脑操作工具');
+    }
+    if (name === 'install_mcp_server') {
+      throw new Error('沙盒模式下禁止修改宿主机的 MCP 配置');
+    }
+  }
   const allowed = PERMISSION_TOOLS[permission] || [];
   if (!allowed.includes(name)) {
     throw new Error(`当前权限模式（${permission}）不允许调用工具 ${name}`);
   }
   const workspace = ctx.workspace || '';
+  if (permission === 'sandbox') {
+    return executeSandbox(name, args, ctx);
+  }
 
   const isComputerTool = COMPUTER_TOOLS.has(name);
   if (isComputerTool && !ctx.computerEnabled) {
@@ -353,7 +446,7 @@ async function execute(name, args, ctx) {
       try {
         const res = await fetch(url, {
           method: (args.method || 'GET').toUpperCase(),
-          headers: { 'User-Agent': 'Mozilla/5.0 DgxayCode/1.9.0', ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
+          headers: { 'User-Agent': 'Mozilla/5.0 DgxayCode/2.0.0', ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
           body: args.body || undefined,
           signal: controller.signal
         });

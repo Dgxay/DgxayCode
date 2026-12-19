@@ -9,7 +9,9 @@ export const state = {
   info: null,
   settingsOpen: false,
   settingsTab: 'providers',
-  recordingShortcut: false
+  recordingShortcut: false,
+  sandboxBusy: false,
+  sandboxProgress: ''
 };
 
 export const bus = new EventTarget();
@@ -132,6 +134,11 @@ export const PERMISSIONS = {
     short: '审查',
     desc: '拥有全部能力，先由审查模型判断，可疑操作再询问你'
   },
+  sandbox: {
+    label: '沙盒模式',
+    short: '沙盒',
+    desc: '所有操作仅在隔离的 Linux 沙盒（WSL / Fedora Server 虚拟机）中执行'
+  },
   full: {
     label: '完全权限',
     short: '完全',
@@ -153,6 +160,7 @@ export function hasReviewModel() {
 export function availablePermissions() {
   const list = ['none', 'normal'];
   if (hasReviewModel()) list.push('auto');
+  list.push('sandbox');
   list.push('full');
   return list;
 }

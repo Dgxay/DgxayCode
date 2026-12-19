@@ -9,6 +9,7 @@ import {
   recentWorkspaces,
   workspaceLabel,
   PERMISSIONS,
+  availablePermissions,
   hasReviewModel,
   providers,
   emit
@@ -46,6 +47,9 @@ async function boot() {
   bindStaticEvents();
   applyConfigUI();
   window.dcb.onPermissionRequest(handlePermissionRequest);
+  window.dcb.onSandboxIncident(handleSandboxIncident);
+  window.dcb.onSandboxEvent(handleSandboxEvent);
+  verifySandboxOnBoot();
 
   if (info.onboarded && info.hasDir) {
     $('#onboard').hidden = true;
@@ -92,9 +96,10 @@ function bindStaticEvents() {
 
   $('#wsAdd').addEventListener('click', () => chat.chooseWorkspace());
   $('#wsList').addEventListener('click', handleWorkspaceClick);
-  $('#permList').addEventListener('click', (event) => {
-    const btn = event.target.closest('button[data-perm]');
-    if (btn) setPermission(btn.dataset.perm);
+  $('#permSelect')?.addEventListener('click', (event) => {
+    const btn = event.currentTarget;
+    if (btn.disabled) return;
+    openPermissionMenu(btn);
   });
   $('#btnOpenWorkspace').addEventListener('click', async () => {
     const ws = currentWorkspace();
@@ -164,7 +169,7 @@ function applyConfigUI() {
   const kbdSet = $('#kbdSettings');
   if (kbdSet) kbdSet.textContent = config.shortcuts?.settings || '';
   const sideVer = $('#sideVersion');
-  if (sideVer && state.info) sideVer.textContent = 'V1.9.0';
+  if (sideVer && state.info) sideVer.textContent = 'V2.0';
 
   // 自动审查模式只在已配置审查模型时可用，移除配置后回落到普通权限
   if (config.ui?.permission === 'auto' && !hasReviewModel() && !autoFallbackPending) {
@@ -239,10 +244,91 @@ async function setMode(mode) {
   if (mode === 'work') toast('已进入工作模式，AI 可以直接处理文件');
 }
 
+function openPermissionMenu(anchor) {
+  const current = currentPermission();
+  anchor.setAttribute('aria-expanded', 'true');
+  openMenu(anchor, {
+    width: 340,
+    align: 'start',
+    onClose: () => anchor.setAttribute('aria-expanded', 'false'),
+    items: availablePermissions().map((id) => ({
+      label: PERMISSIONS[id].label,
+      desc: PERMISSIONS[id].desc,
+      active: id === current,
+      onClick: () => setPermission(id)
+    }))
+  });
+}
+
+async function prepareSandboxForPermission() {
+  state.sandboxBusy = true;
+  state.sandboxProgress = '正在检查虚拟化环境…';
+  chat.refreshChrome();
+  let result;
+  try {
+    result = await window.dcb.sandboxEnable();
+  } catch (err) {
+    result = { ok: false, error: err?.message || '沙盒模式启用失败' };
+  }
+  state.sandboxBusy = false;
+  state.sandboxProgress = '';
+  chat.refreshChrome();
+  if (result?.ok) {
+    toast(`沙盒环境已就绪：${result.status?.environmentLabel || '隔离环境'}`);
+    return true;
+  }
+  await showSandboxPrereqDialog(result);
+  return false;
+}
+
+function showSandboxPrereqDialog(result) {
+  const missing = Array.isArray(result?.status?.prereq?.missing) ? result.status.prereq.missing : [];
+  const rows = missing.length
+    ? missing.map((item) => `<li><b>${escapeHtml(item.label || '前置条件')}</b>：${escapeHtml(item.detail || '')}</li>`).join('')
+    : `<li>${escapeHtml(result?.error || '前置条件未满足')}</li>`;
+  const tips =
+    state.info?.platform === 'win32'
+      ? 'Windows 需要先在 BIOS/UEFI 开启虚拟化（Intel VT-x / AMD-V），并在「启用或关闭 Windows 功能」中开启「虚拟机平台」与「适用于 Linux 的 Windows 子系统」，或运行 wsl --install 后重启。若虚拟化与 WSL 已就绪但没有默认 WSL 发行版，应用会自动下载并导入最新版 Fedora WSL、设为默认并开启自动更新；下载或导入失败时请检查网络、磁盘空间与 WSL 版本。'
+      : 'macOS 需要支持 Hypervisor.framework 并安装 QEMU（brew install qemu）；Linux 需要开启 /dev/kvm 并安装 QEMU、OpenSSH 与 cloud-init 镜像工具。';
+  const body = `
+    <p class="form-note" style="margin-top:0">启用沙盒模式前必须满足以下条件：</p>
+    <ul class="warn-list">${rows}</ul>
+    <p class="form-note">${escapeHtml(tips)}</p>
+    <p class="form-note">沙盒模式不会降级到宿主机执行；满足条件后请重新在下拉框选择「沙盒模式」。</p>
+  `;
+  return openModal({
+    title: '无法启用沙盒模式',
+    icon: icons.alert,
+    width: 'warn',
+    desc: result?.error || '虚拟化或 WSL / 虚拟机运行环境未就绪。',
+    body,
+    actions: [{ label: '知道了', variant: 'primary', value: true }]
+  });
+}
+
+function verifySandboxOnBoot() {
+  if (state.config?.ui?.permission !== 'sandbox') return;
+  window.dcb
+    .sandboxStatus()
+    .then((status) => {
+      if (state.config?.ui?.permission !== 'sandbox') return;
+      if (status?.prereq?.ok) return;
+      const reason = status?.prereq?.detail || '前置条件未满足';
+      patchConfig({ ui: { ...state.config.ui, permission: 'normal' } }).then(() => {
+        toast(`沙盒模式不可用：${reason}。已切换为普通权限`, 'warn', 5600);
+      });
+    })
+    .catch(() => {});
+}
+
 async function setPermission(permission) {
   if (!PERMISSIONS[permission] || permission === currentPermission()) return;
   if (!state.config?.onboarded) return;
 
+  if (permission === 'sandbox') {
+    const ready = await prepareSandboxForPermission();
+    if (!ready) return;
+  }
   if (permission === 'auto' && !hasReviewModel()) {
     toast('请先在供应商设置中配置自动审查模型', 'warn', 3600);
     return;
@@ -257,6 +343,7 @@ async function setPermission(permission) {
     none: '无权限已开启：AI 只能只读访问工作空间',
     normal: '普通权限已开启：每次操作都会先询问你',
     auto: '自动审查已开启：安全操作自动放行，可疑操作再询问你',
+    sandbox: '沙盒模式已开启：AI 的所有操作只在隔离的 Linux 沙盒中执行',
     full: '完全权限已开启：AI 不再受限制'
   };
   toast(messages[permission] || `权限已切换为${PERMISSIONS[permission].label}`);
@@ -341,8 +428,15 @@ async function handleWorkspaceClick(event) {
 
 async function handlePermissionRequest(request) {
   const auto = request.permission === 'auto';
+  const sandboxRoot = request.permission === 'sandbox';
   let note;
-  if (auto) {
+  if (sandboxRoot) {
+    note = request.reviewer
+      ? `<div class="review-box">${icons.alert}<div><b>${escapeHtml(request.reviewer)}</b> 认为这次 root 权限请求需要你确认：<br />${escapeHtml(
+          request.review || ''
+        )}</div></div>`
+      : `<div class="review-box review-ok">${icons.shield}<div>尚未配置可用的自动审查模型，这次 root 权限请求需要你手动确认。</div></div>`;
+  } else if (auto) {
     note = request.review
       ? `<div class="review-box">${icons.alert}<div><b>${escapeHtml(
           request.reviewer || '自动审查'
@@ -353,13 +447,16 @@ async function handlePermissionRequest(request) {
   }
 
   const decision = await openModal({
-    title: request.title || 'AI 请求执行操作',
+    title: request.title || (sandboxRoot ? '沙盒 root 权限请求' : 'AI 请求执行操作'),
     icon: icons.shield,
     width: 'warn',
-    desc: auto
-      ? '自动审查认为这次操作需要你确认。请检查命令、路径与参数。'
-      : '这次操作需要你的授权，确认后才会执行。',
+    desc: sandboxRoot
+      ? '沙盒内的 root 权限请求先由自动审查模型判断，有风险或无法判断时转交你确认。'
+      : auto
+        ? '自动审查认为这次操作需要你确认。请检查命令、路径与参数。'
+        : '这次操作需要你的授权，确认后才会执行。',
     body: `
+      ${sandboxRoot ? '<div class="review-box review-ok">' + icons.shield + '<div>沙盒内禁止切换 root 身份；这里的单次 root 操作经你允许后才会在隔离环境中执行。</div></div>' : ''}
       <pre class="op-detail">${escapeHtml(request.detail || '')}</pre>
       ${note}
       <p class="form-note">授权只对本次操作生效。发现命令、路径或参数可疑时请拒绝。</p>
@@ -371,6 +468,73 @@ async function handlePermissionRequest(request) {
   });
 
   await window.dcb.respondPermission({ id: request.id, decision: decision === 'allow' ? 'allow' : 'deny' });
+}
+
+/* ------------------------------ 沙盒进度与事件 ------------------------------ */
+
+function handleSandboxEvent(event) {
+  if (!event) return;
+  if (event.type === 'progress' && state.sandboxBusy) {
+    const hasPercent = event.percent !== null && event.percent !== undefined && Number.isFinite(Number(event.percent));
+    const suffix = hasPercent ? ` ${Math.round(Number(event.percent))}%` : '';
+    state.sandboxProgress = event.message ? `${event.message}${suffix}` : `准备沙盒中${suffix || '…'}`;
+    chat.refreshChrome();
+  }
+}
+
+async function handleSandboxIncident(incident) {
+  if (!incident || !incident.type) return;
+  const lines = [];
+  if (incident.reason) lines.push(`原因：${incident.reason}`);
+  if (incident.environmentLabel) lines.push(`环境：${incident.environmentLabel}`);
+  if (incident.command) lines.push(`命令：${String(incident.command).slice(0, 800)}`);
+  if (Array.isArray(incident.deleted) && incident.deleted.length) {
+    lines.push(`已删除的漏洞文件：${incident.deleted.join('、')}`);
+  }
+  const escape = incident.type === 'escape';
+  const body = `
+    <div class="review-box">${icons.alert}<div>${escapeHtml(incident.message || '')}</div></div>
+    ${lines.length ? `<pre class="op-detail">${escapeHtml(lines.join('\n'))}</pre>` : ''}
+    ${
+      escape
+        ? `<ul class="warn-list">
+            <li><b>删除虚拟机的后果：</b>${escapeHtml(
+              incident.deleteConsequences || '删除可能永久丢失沙盒虚拟机/环境中的数据与配置。'
+            )}</li>
+            <li><b>不删除的风险：</b>${escapeHtml(
+              incident.keepRisks || '不删除可能保留已被利用的沙盒环境，继续使用可能存在逃逸、数据泄露或影响宿主机安全的风险。'
+            )}</li>
+          </ul>`
+        : ''
+    }
+    ${incident.advice ? `<p class="form-note">${escapeHtml(incident.advice)}</p>` : ''}
+    <p class="form-note">任务已被强制停止或暂停，不会继续执行后续操作。</p>
+  `;
+  const actions = escape
+    ? [
+        { label: `保留${incident.simulated ? '沙盒环境' : '虚拟机/环境'}`, value: 'keep' },
+        { label: `删除${incident.simulated ? '沙盒环境' : '虚拟机/环境'}`, variant: 'danger', value: 'delete' }
+      ]
+    : [{ label: '知道了', variant: 'primary', value: 'ok' }];
+  const choice = await openModal({
+    title: incident.title || '沙盒保护已暂停任务',
+    icon: icons.alert,
+    width: 'warn',
+    desc: escape ? '检测到沙盒逃逸尝试，任务已强制停止。请选择是否删除该虚拟机/沙盒环境。' : undefined,
+    body,
+    actions
+  });
+  if (escape && choice === 'delete') {
+    const result = await window.dcb.sandboxDeleteVm();
+    if (result?.ok) {
+      toast(result.message || '虚拟机/沙盒环境已删除');
+      if (state.config?.ui?.permission === 'sandbox') {
+        await patchConfig({ ui: { ...state.config.ui, permission: 'normal' } });
+      }
+    } else {
+      toast(result?.message || '删除虚拟机/沙盒环境失败', 'error');
+    }
+  }
 }
 
 /* ------------------------------ 启动 ------------------------------ */

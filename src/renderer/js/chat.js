@@ -18,7 +18,6 @@ import {
   recentWorkspaces,
   workspaceLabel,
   PERMISSIONS,
-  availablePermissions,
   providers,
   setActiveModel,
   agents,
@@ -677,25 +676,24 @@ function refreshWorkBar() {
         .join('')
     : `<span class="wb-empty">尚未选择工作空间</span>`;
 
-  const perm = currentPermission();
-  const permListEl = $('#permList');
-  const entries = availablePermissions();
-  const signature = entries.join(',');
-  if (permListEl.dataset.signature !== signature) {
-    permListEl.dataset.signature = signature;
-    permListEl.innerHTML = entries
-      .map((id) => {
-        const meta = PERMISSIONS[id];
-        return `<button type="button" data-perm="${id}" role="radio" title="${escapeHtml(meta.desc)}">${meta.label}</button>`;
-      })
-      .join('');
-  }
-  permListEl.querySelectorAll('button').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.perm === perm);
-    btn.setAttribute('aria-checked', String(btn.dataset.perm === perm));
-  });
-
+  refreshPermissionSelect();
   refreshAgentBar();
+}
+
+function refreshPermissionSelect() {
+  const btn = $('#permSelect');
+  if (!btn) return;
+  const perm = currentPermission();
+  const meta = PERMISSIONS[perm];
+  const busy = Boolean(state.sandboxBusy);
+  const label = $('#permSelectLabel');
+  if (label) label.textContent = busy ? state.sandboxProgress || '正在准备沙盒…' : meta?.label || '普通权限';
+  btn.classList.toggle('is-sandbox', perm === 'sandbox');
+  btn.classList.toggle('is-busy', busy);
+  btn.disabled = busy;
+  if (!busy) btn.setAttribute('aria-expanded', 'false');
+  btn.title = busy ? state.sandboxProgress || '正在准备沙盒环境' : meta?.desc || '切换权限模式';
+  btn.setAttribute('aria-label', `权限模式：${meta?.label || '普通权限'}，点击切换`);
 }
 
 function refreshAgentBar() {

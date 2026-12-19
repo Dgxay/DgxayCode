@@ -49,6 +49,12 @@ contextBridge.exposeInMainWorld('dcb', {
   mcpLogs: (id) => ipcRenderer.invoke('mcp:logs', id),
   onMcpEvent: (cb) => subscribe('mcp:event', cb),
 
+  sandboxStatus: () => ipcRenderer.invoke('sandbox:status'),
+  sandboxEnable: () => ipcRenderer.invoke('sandbox:enable'),
+  sandboxDeleteVm: () => ipcRenderer.invoke('sandbox:delete-vm'),
+  onSandboxEvent: (cb) => subscribe('sandbox:event', cb),
+  onSandboxIncident: (cb) => subscribe('sandbox:incident', cb),
+
   chatSend: (payload) => ipcRenderer.invoke('chat:send', payload),
   chatAbort: (requestId) => ipcRenderer.invoke('chat:abort', requestId),
   onChatEvent: (cb) => subscribe('chat:event', cb),

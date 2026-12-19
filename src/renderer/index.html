@@ -51,7 +51,7 @@
         <div class="side-foot">
           <div class="side-brand">
             <span class="sf-name">DgxayCode</span>
-            <span class="sf-version" id="sideVersion">V1.9.0</span>
+            <span class="sf-version" id="sideVersion">V2.0</span>
           </div>
           <button class="nav-row side-settings" id="btnSettings" type="button" aria-pressed="false" title="打开设置">
             <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.7" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" /></svg>
@@ -140,7 +140,11 @@
               </div>
               <div class="wb-group wb-permission">
                 <span class="wb-label">权限</span>
-                <div class="perm-list" id="permList" role="radiogroup" aria-label="权限模式"></div>
+                <button class="perm-select" id="permSelect" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="权限模式">
+                  <span class="ps-dot" aria-hidden="true"></span>
+                  <span id="permSelectLabel">普通权限</span>
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9.5 12 15.5 18 9.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                </button>
               </div>
             </div>
 
