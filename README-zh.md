@@ -51,7 +51,7 @@ Base URL 可只填域名（`https://api.anthropic.com`）、带版本前缀（`h
 
 工作栏的权限模式已改为下拉框，并新增「沙盒模式」。启用前会检查前置条件，不满足时不会切换权限：
 
-- **Windows**：必须已开启硬件虚拟化且 WSL 已启用。若用户没有选择默认 WSL 发行版或尚未安装任何发行版，应用会自动从 Fedora 官方源下载并导入最新版 Fedora WSL 镜像（`DgxayCode-Sandbox`），将其设为默认 WSL 发行版，并在其中安装配置 `dnf-automatic`、开启 `dnf-automatic.timer` 自动更新；随后在 WSL 中以非 root 用户在沙盒工作目录中操作。
+- **Windows**：必须已开启硬件虚拟化且 WSL 已启用。若用户没有选择默认 WSL 发行版或尚未安装任何发行版，应用会自动从 Fedora 官方源下载并导入最新版 Fedora WSL 镜像（`DgxayCode-Sandbox`），将其设为默认 WSL 发行版，并在其中安装 `tar`、`findutils`、`curl`、`shadow-utils`、`systemd`、`dnf-automatic` 等沙盒必需工具、开启 `dnf-automatic.timer` 自动更新（缺什么补什么，旧版本自动安装的环境会在下次启用时补齐依赖）；随后在 WSL 中以非 root 用户在沙盒工作目录中操作，并在启用时自检命令执行与写入。
 - **macOS / Linux**：需要已开启虚拟化（Hypervisor.framework / `/dev/kvm`）并安装 QEMU；应用自动获取最新版 Fedora Server Cloud 镜像，创建并启动 cloud-init 虚拟机，创建 `sandbox` 用户并启用 `dnf-automatic.timer` 自动更新。
 
 启用后，AI 的文件、命令、联网工具以及 `!` 终端命令都只在沙盒内执行；宿主机工作空间会在开始前同步进沙盒，改动再同步回工作空间。强制规则：

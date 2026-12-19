@@ -187,7 +187,7 @@ function defaultState() {
   return {
     platform: process.platform,
     wsl: { distro: '', user: '', workspaceDir: '', prepared: false, preparedAt: null, autoUpdate: false, fedoraVersion: '', installedAt: null, source: '' },
-    vm: { version: '', arch: '', imageUrl: '', createdAt: null, port: VM_PORT, pid: null, users: [] },
+    vm: { version: '', arch: '', imageUrl: '', createdAt: null, port: VM_PORT, pid: null, users: [], depsReady: false },
     sim: { prepared: false },
     updatedAt: null
   };
@@ -303,6 +303,15 @@ function parseWslDistros(text) {
     .filter((line) => !/no installed distributions|没有安装的分发版/i.test(line));
 }
 
+function parseWslDefaultFromVerbose(text) {
+  for (const raw of String(text || '').split(/\r?\n/)) {
+    const line = raw.replace(/\0/g, '').trim();
+    const match = line.match(/^\*\s*([^\s]+)/);
+    if (match) return match[1].trim();
+  }
+  return '';
+}
+
 async function probeWsl() {
   if (isSim()) {
     const mode = process.env.DCB_SANDBOX_SIM_PREREQ;
@@ -360,10 +369,14 @@ async function probeWsl() {
     };
   }
   let defaultDistro = '';
-  const defMatch = statusText.match(/(?:Default Distribution|默认发行版)[:：]\s*(.+)/i);
+  const defMatch = statusText.match(/(?:Default (?:Distribution|Distro)|默认(?:发行版|分发版|分发))[:：]\s*(.+)/i);
   if (defMatch) {
-    const rawDefault = defMatch[1].trim().split(/\r?\n/)[0].trim();
+    const rawDefault = defMatch[1].trim().split(/\r?\n/)[0].trim().replace(/^\*\s*/, '');
     if (rawDefault && !/^\(?none\)?$|^无$/i.test(rawDefault)) defaultDistro = rawDefault;
+  }
+  if (!defaultDistro && distros.length) {
+    const verbose = await runProcess('wsl.exe', ['-l', '-v'], { timeout: 15000 });
+    if (verbose.code === 0) defaultDistro = parseWslDefaultFromVerbose(verbose.stdout);
   }
   const validDefault = defaultDistro && distros.includes(defaultDistro) ? defaultDistro : '';
   if (distros.includes(WSL_DEDICATED_DISTRO)) {
@@ -643,6 +656,29 @@ async function configureFedoraWsl({ version = '', setDefault = false } = {}) {
   const distro = WSL_DEDICATED_DISTRO;
   const setupScript = [
     'set -e',
+    'need=""',
+    'rpm -q dnf-automatic >/dev/null 2>&1 || need="$need dnf-automatic"',
+    'command -v tar >/dev/null 2>&1 || need="$need tar"',
+    'command -v find >/dev/null 2>&1 || need="$need findutils"',
+    'command -v curl >/dev/null 2>&1 || need="$need curl"',
+    'command -v useradd >/dev/null 2>&1 || need="$need shadow-utils"',
+    'command -v systemctl >/dev/null 2>&1 || need="$need systemd"',
+    'for c in ls cat mkdir rm base64 wc tr dirname chown id; do',
+    '  command -v "$c" >/dev/null 2>&1 || { need="$need coreutils-single"; break; }',
+    'done',
+    'if [ -n "$need" ]; then',
+    '  echo "DGXAY_INSTALL_DEPS:$need"',
+    '  if command -v dnf >/dev/null 2>&1; then',
+    '    dnf -y --setopt=install_weak_deps=False install $need || exit 61',
+    '  elif command -v dnf5 >/dev/null 2>&1; then',
+    '    dnf5 -y install $need || exit 61',
+    '  elif command -v microdnf >/dev/null 2>&1; then',
+    '    microdnf install -y $need || exit 61',
+    '  else',
+    "    echo 'Fedora WSL 镜像中未找到 dnf / dnf5 / microdnf，无法安装沙盒依赖与 dnf-automatic' >&2",
+    '    exit 61',
+    '  fi',
+    'fi',
     `id -u ${WSL_SANDBOX_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${WSL_SANDBOX_USER}`,
     `mkdir -p "/home/${WSL_SANDBOX_USER}/${WSL_WS_NAME}"`,
     `chown -R ${WSL_SANDBOX_USER}:${WSL_SANDBOX_USER} "/home/${WSL_SANDBOX_USER}"`,
@@ -660,14 +696,9 @@ async function configureFedoraWsl({ version = '', setDefault = false } = {}) {
     'enabled=false',
     'appendWindowsPath=false',
     'DGXAY_WSL_CONF',
-    'if command -v dnf >/dev/null 2>&1; then',
-    '  dnf -y --setopt=install_weak_deps=False install dnf-automatic',
-    'elif command -v microdnf >/dev/null 2>&1; then',
-    '  microdnf install -y dnf-automatic',
-    'else',
-    "  echo 'Fedora WSL 镜像中未找到 dnf，无法安装 dnf-automatic' >&2",
-    '  exit 61',
-    'fi'
+    'for c in bash ls cat mkdir rm tar find base64 wc tr dirname chown id; do',
+    '  command -v "$c" >/dev/null 2>&1 || { echo "Fedora WSL 缺少沙盒依赖命令：$c" >&2; exit 63; }',
+    'done'
   ].join('\n');
 
   progress('configure-wsl', `正在配置 Fedora${version ? ` ${version}` : ''} WSL 用户、隔离选项与自动更新…`, 78);
@@ -748,6 +779,7 @@ async function installFedoraWsl() {
         prepared: false,
         preparedAt: null,
         autoUpdate: false,
+        depsReady: false,
         fedoraVersion: version,
         installedAt: new Date().toISOString(),
         source: 'fedora'
@@ -762,6 +794,7 @@ async function installFedoraWsl() {
         user: WSL_SANDBOX_USER,
         workspaceDir: `/home/${WSL_SANDBOX_USER}/${WSL_WS_NAME}`,
         autoUpdate: true,
+        depsReady: true,
         fedoraVersion: version,
         source: 'fedora'
       }
@@ -800,6 +833,7 @@ async function simulateFedoraWslInstall() {
       prepared: false,
       preparedAt: null,
       autoUpdate: true,
+      depsReady: true,
       fedoraVersion: version,
       installedAt: new Date().toISOString(),
       source: 'fedora'
@@ -853,6 +887,7 @@ package_update: true
 packages:
   - curl
   - tar
+  - findutils
   - dnf-automatic
 write_files:
   - path: /etc/dnf/automatic.conf
@@ -927,7 +962,8 @@ async function createVm(arch) {
       createdAt: new Date().toISOString(),
       port: VM_PORT,
       pid: null,
-      users: ['sandbox']
+      users: ['sandbox'],
+      depsReady: false
     }
   });
   progress('vm-created', `Fedora Server ${version} 虚拟机已创建`, 70);
@@ -1067,6 +1103,32 @@ async function waitForVmSsh() {
   throw new Error(`等待 Fedora Server 虚拟机 SSH 就绪超时：${lastErr || '未知错误'}（日志：${VM_LOG}）`);
 }
 
+async function ensureVmDeps() {
+  if (readState().vm?.depsReady) return;
+  const script = [
+    'missing=""',
+    'command -v find >/dev/null 2>&1 || missing="$missing findutils"',
+    'command -v tar >/dev/null 2>&1 || missing="$missing tar"',
+    'command -v curl >/dev/null 2>&1 || missing="$missing curl"',
+    'if [ -n "$missing" ]; then',
+    '  sudo -n dnf -y --setopt=install_weak_deps=False install $missing || exit 64',
+    'fi',
+    'for c in bash ls cat mkdir rm tar find base64 wc tr dirname chown id; do',
+    '  command -v "$c" >/dev/null 2>&1 || { echo "Fedora Server 虚拟机缺少沙盒依赖命令：$c" >&2; exit 63; }',
+    'done',
+    `cd ${VM_WORKSPACE}`,
+    'f=".dgxay-selftest-$$"',
+    'printf ok > "$f"',
+    'test "$(cat "$f")" = "ok"',
+    'rm -f -- "$f"'
+  ].join('\n');
+  const res = await execInSandbox(script, { timeout: 300000 });
+  if (res.code !== 0) {
+    throw new Error(`Fedora Server 虚拟机依赖检查失败：${(res.stderr || res.stdout || '').trim() || `exit ${res.code}`}`);
+  }
+  writeState({ vm: { ...(readState().vm || {}), depsReady: true } });
+}
+
 async function ensureVm() {
   const state = readState();
   if (!state.vm?.version || !fs.existsSync(VM_DISK) || !fs.existsSync(VM_SEED)) {
@@ -1074,6 +1136,7 @@ async function ensureVm() {
   }
   await startVm();
   await waitForVmSsh();
+  await ensureVmDeps();
 }
 
 /* ------------------------------ WSL（Windows） ------------------------------ */
@@ -1110,7 +1173,7 @@ async function ensureWsl() {
 
   const saved = readState().wsl || {};
   if (distro === WSL_DEDICATED_DISTRO) {
-    if (!saved.autoUpdate || !saved.fedoraVersion) {
+    if (!saved.autoUpdate || !saved.fedoraVersion || !saved.depsReady) {
       await configureFedoraWsl({ version: saved.fedoraVersion || '', setDefault: probe.needsDefault });
     } else if (probe.needsDefault && !installed) {
       progress('set-default-wsl', `正在将 ${distro} 设为默认 WSL 发行版…`, 92);
@@ -1124,26 +1187,40 @@ async function ensureWsl() {
   progress('prepare-wsl', `正在准备 WSL 沙盒环境（${distro}）…`, percent);
 
   if (!user) {
-    const who = await runProcess('wsl.exe', ['-d', distro, '--', 'bash', '-lc', 'id -un'], { timeout: 20000 });
+    const who = await runProcess('wsl.exe', ['-d', distro, '--', 'bash', '-lc', 'id -un'], { timeout: 60000 });
     if (who.code !== 0) throw new Error(`无法连接 WSL 发行版「${distro}」：${who.stderr || who.stdout}`);
     user = who.stdout.trim().split(/\r?\n/).pop().trim();
     if (user === 'root') {
       const mk = await runProcess(
         'wsl.exe',
         ['-d', distro, '-u', 'root', '--', 'bash', '-lc', `id -u ${WSL_SANDBOX_USER} >/dev/null 2>&1 || useradd -m -s /bin/bash ${WSL_SANDBOX_USER}`],
-        { timeout: 30000 }
+        { timeout: 60000 }
       );
       if (mk.code !== 0) throw new Error(`无法在 WSL 中创建非 root 沙盒用户：${mk.stderr || mk.stdout}`);
       user = WSL_SANDBOX_USER;
     }
   }
 
+  const prepScript = [
+    `mkdir -p "$HOME/${WSL_WS_NAME}"`,
+    `cd "$HOME/${WSL_WS_NAME}"`,
+    'for c in bash ls cat mkdir rm tar find base64 wc tr dirname chown id; do',
+    '  command -v "$c" >/dev/null 2>&1 || { echo "DGXAY_MISSING_TOOL:$c" >&2; exit 63; }',
+    'done',
+    'pwd'
+  ].join(' && ');
   const prep = await runProcess(
     'wsl.exe',
-    ['-d', distro, '-u', user, '--', 'bash', '-lc', `mkdir -p "$HOME/${WSL_WS_NAME}" && cd "$HOME/${WSL_WS_NAME}" && pwd`],
-    { timeout: 20000 }
+    ['-d', distro, '-u', user, '--', 'bash', '-lc', prepScript],
+    { timeout: 60000 }
   );
-  if (prep.code !== 0) throw new Error(`WSL 沙盒目录准备失败：${prep.stderr || prep.stdout}`);
+  if (prep.code !== 0) {
+    const missing = (prep.stderr || '').match(/DGXAY_MISSING_TOOL:([a-z0-9_-]+)/i)?.[1];
+    if (missing) {
+      throw new Error(`WSL 沙盒环境缺少命令「${missing}」：请确认该发行版已安装 tar、findutils、coreutils 等基础工具`);
+    }
+    throw new Error(`WSL 沙盒目录准备失败：${prep.stderr || prep.stdout}`);
+  }
   const workspaceDir = prep.stdout.trim().split(/\r?\n/).pop().trim();
 
   const prevLatest = readState().wsl || {};
@@ -1158,7 +1235,8 @@ async function ensureWsl() {
       preparedAt: new Date().toISOString(),
       source: isFedora ? 'fedora' : 'existing',
       fedoraVersion: isFedora ? prevLatest.fedoraVersion || '' : '',
-      autoUpdate: isFedora ? Boolean(prevLatest.autoUpdate) : false
+      autoUpdate: isFedora ? Boolean(prevLatest.autoUpdate) : false,
+      depsReady: isFedora ? true : Boolean(prevLatest.depsReady)
     }
   });
   progress(
@@ -1227,6 +1305,7 @@ async function getStatus() {
           user: state.wsl.user,
           prepared: Boolean(state.wsl.prepared),
           autoUpdate: Boolean(state.wsl.autoUpdate),
+          depsReady: Boolean(state.wsl.depsReady),
           fedoraVersion: state.wsl.fedoraVersion || '',
           source: state.wsl.source || ''
         }
@@ -1262,8 +1341,21 @@ async function ensureReady() {
     const st = readState().wsl;
     if (!st.prepared || !st.distro) throw new Error('WSL 沙盒环境尚未准备完成');
     // WSL 发行版需要能够启动
-    const ping = await wslExec('echo ok', { timeout: 20000 });
-    if (ping.code !== 0) throw new Error(`WSL 无法启动：${ping.stderr || ping.stdout}`);
+    const ping = await wslExec(
+      [
+        'set -e',
+        `cd "$HOME/${WSL_WS_NAME}"`,
+        'pwd >/dev/null',
+        'f=".dgxay-selftest-$$"',
+        'printf ok > "$f"',
+        'test "$(cat "$f")" = "ok"',
+        'rm -f -- "$f"'
+      ].join('\n'),
+      { timeout: 60000 }
+    );
+    if (ping.code !== 0) {
+      throw new Error(`WSL 沙盒自检失败（无法执行命令或写入沙盒工作空间）：${(ping.stderr || ping.stdout || '').trim() || `exit ${ping.code}`}`);
+    }
     return getStatus();
   }
   await ensureVm();
@@ -1502,7 +1594,7 @@ async function listDirectory(pathArg, workspace, depthArg) {
     'if [ ! -d "$target" ]; then echo DGXAY_NOT_DIR >&2; exit 45; fi',
     `find "$target" -mindepth 1 -maxdepth ${depth} -printf '%P\\t%y\\t%s\\n' 2>/dev/null | LC_ALL=C sort | head -n 200`
   ].join('\n');
-  const res = await execInSandbox(script, { timeout: 20000 });
+  const res = await execInSandbox(script, { timeout: 60000 });
   if (res.code === 44) throw new Error(`路径不存在：${rel || '.'}`);
   if (res.code === 45) throw new Error(`${rel || '.'} 不是文件夹`);
   if (res.code !== 0) throw new Error(res.stderr.trim() || '列出目录失败');
@@ -1522,7 +1614,7 @@ async function readFile(pathArg, workspace) {
     `if [ "$size" -gt ${FILE_LIMIT} ]; then echo "DGXAY_TOO_LARGE:$size" >&2; exit 46; fi`,
     'cat -- "$target"'
   ].join('\n');
-  const res = await execInSandbox(script, { timeout: 30000 });
+  const res = await execInSandbox(script, { timeout: 60000 });
   if (res.code === 44) throw new Error(`路径不存在：${rel}`);
   if (res.code === 45) throw new Error('该路径是文件夹，请使用 list_directory');
   if (res.code === 46) throw new Error('文件过大（>2MB），请使用终端命令处理');
@@ -1545,7 +1637,7 @@ async function writeFile(pathArg, content, workspace) {
     'bytes=$(wc -c < "$target" | tr -d " ")',
     'echo "$existed $bytes"'
   ].join('\n');
-  const res = await execInSandbox(script, { input: content, timeout: 30000 });
+  const res = await execInSandbox(script, { input: content, timeout: 60000 });
   if (res.code !== 0) throw new Error(res.stderr.trim() || '写入文件失败');
   const [existed, bytes] = res.stdout.trim().split(/\s+/);
   return { action: existed === '1' ? 'updated' : 'created', rel, bytes: Number(bytes) || Buffer.byteLength(content, 'utf8') };
@@ -1555,7 +1647,7 @@ async function createDirectory(pathArg, workspace) {
   const rel = mapPath(pathArg, workspace);
   if (!rel) throw new Error('缺少文件夹路径');
   const target = sandboxPath(rel);
-  const res = await execInSandbox(`mkdir -p -- ${shq(target)}`, { timeout: 20000 });
+  const res = await execInSandbox(`mkdir -p -- ${shq(target)}`, { timeout: 30000 });
   if (res.code !== 0) throw new Error(res.stderr.trim() || '创建文件夹失败');
   return { rel };
 }
@@ -1569,7 +1661,7 @@ async function deletePath(pathArg, workspace) {
     'if [ ! -e "$target" ] && [ ! -L "$target" ]; then echo DGXAY_NOT_FOUND >&2; exit 44; fi',
     'rm -rf -- "$target"'
   ].join('\n');
-  const res = await execInSandbox(script, { timeout: 30000 });
+  const res = await execInSandbox(script, { timeout: 60000 });
   if (res.code === 44) throw new Error(`路径不存在：${rel}`);
   if (res.code !== 0) throw new Error(res.stderr.trim() || '删除失败');
   return { rel };
@@ -1612,7 +1704,11 @@ async function runCommand(command, options = {}) {
   const limit = Math.max(5, Math.ceil(timeout / 1000) - 3);
   const script = [
     `cd -- ${shq(cwd)} 2>/dev/null || { echo DGXAY_CWD_MISSING >&2; exit 97; }`,
-    `timeout -k 5 ${limit} bash -c ${shq(effective)}`,
+    'if command -v timeout >/dev/null 2>&1; then',
+    `  timeout -k 5 ${limit} bash -c ${shq(effective)}`,
+    'else',
+    `  bash -c ${shq(effective)}`,
+    'fi',
     'code=$?',
     'exit $code'
   ].join('\n');
@@ -1657,7 +1753,7 @@ async function fetchUrl(args) {
     `  curl -sS -L --max-time 30 -X ${shq(method)} -w '\\n__DGXAY_META__%{http_code}\\t%{content_type}\\n' ${shq(url)}`,
     'fi'
   ].join('\n');
-  const res = await execInSandbox(script, { input: body || null, timeout: 40000 });
+  const res = await execInSandbox(script, { input: body || null, timeout: 60000 });
   if (res.code === 78) throw new Error('沙盒内未安装 curl，无法联网获取');
   if (res.code !== 0) throw new Error(res.stderr.trim() || '沙盒内联网请求失败');
   const text = res.stdout;
@@ -1680,54 +1776,68 @@ function hostTar() {
   return 'tar';
 }
 
-function runPipe(source, dest) {
+function runPipe(source, dest, timeoutMs = 300000) {
   return new Promise((resolve, reject) => {
-    let done = 0;
-    let failed = false;
+    let sourceDone = false;
+    let destDone = false;
+    let settled = false;
     let srcErr = '';
     let dstErr = '';
-    const finish = () => {
-      done += 1;
-      if (done < 2 || failed) return;
-      if (srcErr || dstErr) reject(new Error(dstErr || srcErr));
-      else resolve();
+    const kill = (child) => {
+      try {
+        if (child && !child.killed) child.kill();
+      } catch {
+        /* ignore */
+      }
     };
-    source.on('error', (err) => {
-      srcErr = srcErr || err.message;
-      failed = true;
+    const finish = (err) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
       try {
-        dest.kill();
+        source.stdout?.unpipe(dest.stdin);
       } catch {
         /* ignore */
       }
-      reject(err);
-    });
-    dest.on('error', (err) => {
-      dstErr = dstErr || err.message;
-      failed = true;
-      try {
-        source.kill();
-      } catch {
-        /* ignore */
+      if (err) {
+        kill(source);
+        kill(dest);
+        reject(err);
+      } else if (srcErr || dstErr) {
+        kill(source);
+        kill(dest);
+        reject(new Error((dstErr || srcErr).trim()));
+      } else {
+        resolve();
       }
-      reject(err);
-    });
+    };
+    const checkDone = () => {
+      if (sourceDone && destDone) finish(null);
+    };
+    const timer = setTimeout(() => finish(new Error('同步超时')), Math.max(10000, timeoutMs));
+
+    source.on('error', (err) => finish(err));
+    dest.on('error', (err) => finish(err));
+    source.stdout?.on('error', () => {});
+    dest.stdin?.on('error', () => {});
     source.stderr?.on('data', (chunk) => {
-      srcErr += chunk.toString();
+      if (srcErr.length < 4000) srcErr += chunk.toString();
     });
     dest.stderr?.on('data', (chunk) => {
-      dstErr += chunk.toString();
+      if (dstErr.length < 4000) dstErr += chunk.toString();
     });
     source.on('close', (code) => {
+      sourceDone = true;
       if (code !== 0 && code !== null) srcErr = srcErr || `tar exit ${code}`;
-      finish();
+      checkDone();
     });
     dest.on('close', (code) => {
+      destDone = true;
       if (code !== 0 && code !== null && !dstErr) dstErr = `远端 tar exit ${code}`;
-      finish();
+      if (dstErr) finish(new Error(dstErr.trim()));
+      else checkDone();
     });
     source.stdout.pipe(dest.stdin);
-    dest.stdin.on('error', () => {});
   });
 }
 
@@ -1925,7 +2035,13 @@ async function prepareWorkspace(workspace) {
   }
   const source = spawnHostTar(['-cf', '-', '-C', hostRoot, '.']);
   const dest = spawnSandboxTarExtract(ws);
-  await runPipe(source, dest);
+  try {
+    await runPipe(source, dest);
+  } catch (err) {
+    throw new Error(
+      `把工作空间同步到沙盒失败：${err.message}。请确认 WSL 沙盒中已安装 tar 与基础命令（或虚拟机可通过 SSH 连接），并检查工作空间是否可读`
+    );
+  }
   syncedWorkspace = hostRoot;
 }
 
@@ -1939,12 +2055,21 @@ async function flushWorkspace(workspace) {
     syncSimToHost(hostRoot);
     return;
   }
-  const entries = await sandboxTree();
+  let entries;
+  try {
+    entries = await sandboxTree();
+  } catch (err) {
+    throw new Error(`读取沙盒工作空间失败，已取消同步以避免误删本地文件：${err.message}`);
+  }
   fs.mkdirSync(hostRoot, { recursive: true });
   pruneHostWorkspace(hostRoot, entries);
   const source = spawnSandboxTarStream(requireWorkspaceDir());
   const dest = spawnHostTar(['-xf', '-', '-C', hostRoot]);
-  await runPipe(source, dest);
+  try {
+    await runPipe(source, dest);
+  } catch (err) {
+    throw new Error(`把沙盒中的改动同步回工作空间失败：${err.message}`);
+  }
 }
 
 /* ------------------------------ 策略与事件 ------------------------------ */
