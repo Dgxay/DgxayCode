@@ -23,6 +23,7 @@ const https = require('https');
 const zlib = require('zlib');
 const { pipeline } = require('stream/promises');
 const { spawn, spawnSync } = require('child_process');
+const { productName, version } = require('../../package.json');
 const { DCB_DIR } = require('./config');
 
 const SANDBOX_DIR = path.join(DCB_DIR, 'sandbox');
@@ -504,7 +505,7 @@ function fetchText(url, redirects = 0) {
     const req = lib.get(
       url,
       {
-        headers: { 'User-Agent': 'DgxayCode/2.0.0 (sandbox setup)' },
+        headers: { 'User-Agent': `${productName}/${version} (sandbox setup)` },
         timeout: 25000
       },
       (res) => {
@@ -575,7 +576,7 @@ function downloadFile(url, dest, onProgress = null, redirects = 0) {
     const lib = /^https:/i.test(url) ? https : http;
     const req = lib.get(
       url,
-      { headers: { 'User-Agent': 'DgxayCode/2.0.0 (sandbox setup)' }, timeout: 60000 },
+      { headers: { 'User-Agent': `${productName}/${version} (sandbox setup)` }, timeout: 60000 },
       (res) => {
         if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location) {
           res.resume();

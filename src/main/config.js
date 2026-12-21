@@ -17,6 +17,8 @@ const MCP_PATH = path.join(DCB_DIR, 'mcp.json');
 const SKILLS_DIR = path.join(DCB_DIR, 'skills');
 const OAUTH_PATH = path.join(DCB_DIR, 'oauth.json');
 
+const MAX_SAVED_CHATS = 200;
+
 const DEFAULT_CONFIG = {
   version: 1,
   onboarded: false,
@@ -198,7 +200,7 @@ function loadChats() {
 
 function saveChats(chats) {
   try {
-    writeJsonAtomic(CHATS_PATH, Array.isArray(chats) ? chats.slice(0, 200) : []);
+    writeJsonAtomic(CHATS_PATH, Array.isArray(chats) ? chats.slice(0, MAX_SAVED_CHATS) : []);
     return true;
   } catch {
     return false;
@@ -220,6 +222,7 @@ module.exports = {
   SKILLS_DIR,
   OAUTH_PATH,
   DEFAULT_CONFIG,
+  MAX_SAVED_CHATS,
   deepMerge,
   hasDcbDir,
   readConfig,

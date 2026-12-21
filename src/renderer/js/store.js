@@ -266,6 +266,7 @@ export function titleFrom(text) {
 export function persistChatsNow() {
   const payload = state.chats
     .filter((c) => Array.isArray(c.messages) && c.messages.length)
+    .slice(0, state.info?.maxSavedChats)
     .map((c) => ({
       id: c.id,
       title: c.title,

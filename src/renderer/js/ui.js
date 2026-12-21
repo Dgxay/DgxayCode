@@ -93,53 +93,40 @@ export function openMenu(anchor, { items = [], width = 260, align = 'start', gap
 
   const searchable = items.filter((i) => i.type !== 'section' && i.type !== 'sep' && i.type !== 'html').length > 9;
 
-  const renderItems = (filter = '') => {
-    const q = filter.trim().toLowerCase();
-    menu.innerHTML = '';
-    if (searchable) {
-      const search = document.createElement('div');
-      search.className = 'menu-search';
-      search.innerHTML = `<input type="text" placeholder="搜索模型…" value="${escapeHtml(filter)}" />`;
-      menu.appendChild(search);
-      const input = search.querySelector('input');
-      input.addEventListener('input', () => {
-        renderItems(input.value);
-        const next = menu.querySelector('.menu-search input');
-        if (next) {
-          next.focus();
-          next.setSelectionRange(next.value.length, next.value.length);
-        }
-      });
-      setTimeout(() => input.focus({ preventScroll: true }), 0);
-    }
+  let input;
+  if (searchable) {
+    const search = document.createElement('div');
+    search.className = 'menu-search';
+    input = document.createElement('input');
+    input.type = 'text';
+    input.placeholder = '搜索模型…';
+    input.setAttribute('aria-label', '搜索模型');
+    search.appendChild(input);
+    menu.appendChild(search);
+  }
 
-    let matched = 0;
-    items.forEach((item) => {
+  const entries = items.map((item) => {
       if (item.type === 'html') {
         const el = document.createElement('div');
         el.className = 'menu-html';
         el.innerHTML = item.html;
         menu.appendChild(el);
-        return;
+        return { el, alwaysVisible: true };
       }
       if (item.type === 'section') {
-        if (q) return;
         const el = document.createElement('div');
         el.className = 'menu-section';
         el.innerHTML = `${escapeHtml(item.label)}<span class="ms-line"></span>`;
         menu.appendChild(el);
-        return;
+        return { el };
       }
       if (item.type === 'sep') {
-        if (q) return;
         const el = document.createElement('div');
         el.className = 'menu-sep';
         menu.appendChild(el);
-        return;
+        return { el };
       }
       const label = item.label || '';
-      if (q && !`${label} ${item.sub || ''}`.toLowerCase().includes(q)) return;
-      matched += 1;
       const el = document.createElement('button');
       el.type = 'button';
       el.className = `menu-item${item.active ? ' active' : ''}${item.danger ? ' danger' : ''}${
@@ -168,17 +155,32 @@ export function openMenu(anchor, { items = [], width = 260, align = 'start', gap
         item.onClick?.();
       });
       menu.appendChild(el);
+      return { el, searchText: `${label} ${item.sub || ''}`.toLowerCase() };
+  });
+
+  if (input) {
+    const empty = document.createElement('div');
+    empty.className = 'menu-section';
+    empty.textContent = '没有匹配项';
+    empty.style.display = 'none';
+    menu.appendChild(empty);
+    const filterItems = () => {
+      const query = input.value.trim().toLowerCase();
+      let matched = false;
+      for (const { el, alwaysVisible, searchText } of entries) {
+        const matches = searchText?.includes(query);
+        el.style.display = !query || alwaysVisible || matches ? '' : 'none';
+        matched ||= Boolean(matches);
+      }
+      empty.style.display = query && !matched ? '' : 'none';
+    };
+    input.addEventListener('input', (event) => {
+      if (!event.isComposing) filterItems();
     });
+    input.addEventListener('compositionend', filterItems);
+    setTimeout(() => input.focus({ preventScroll: true }), 0);
+  }
 
-    if (q && matched === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'menu-section';
-      empty.textContent = '没有匹配项';
-      menu.appendChild(empty);
-    }
-  };
-
-  renderItems('');
   layer.appendChild(menu);
 
   const rect = anchor.getBoundingClientRect();
@@ -202,7 +204,7 @@ export function openMenu(anchor, { items = [], width = 260, align = 'start', gap
     if (!menu.contains(event.target)) closeMenu();
   };
   const onKeydown = (event) => {
-    if (event.key === 'Escape') {
+    if (event.key === 'Escape' && !event.isComposing) {
       event.stopPropagation();
       closeMenu();
     }

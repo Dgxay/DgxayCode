@@ -5,6 +5,7 @@ const fsp = require('fs/promises');
 const path = require('path');
 const os = require('os');
 const { exec } = require('child_process');
+const { productName, version } = require('../../package.json');
 const computer = require('./computer');
 const sandbox = require('./sandbox');
 
@@ -446,7 +447,7 @@ async function execute(name, args, ctx) {
       try {
         const res = await fetch(url, {
           method: (args.method || 'GET').toUpperCase(),
-          headers: { 'User-Agent': 'Mozilla/5.0 DgxayCode/2.0.0', ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
+          headers: { 'User-Agent': `Mozilla/5.0 ${productName}/${version}`, ...(args.body ? { 'Content-Type': 'application/json' } : {}) },
           body: args.body || undefined,
           signal: controller.signal
         });

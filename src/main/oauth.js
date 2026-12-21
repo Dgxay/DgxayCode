@@ -18,6 +18,7 @@ const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const { shell, safeStorage } = require('electron');
+const { productName, version } = require('../../package.json');
 const { DCB_DIR, OAUTH_PATH } = require('./config');
 
 const FLOW_TIMEOUT = 5 * 60 * 1000;
@@ -314,7 +315,7 @@ async function requestToken(config, params) {
       headers: {
         'Content-Type': config.tokenFormat === 'json' ? 'application/json' : 'application/x-www-form-urlencoded',
         Accept: 'application/json',
-        'User-Agent': 'DgxayCode/2.0.0'
+        'User-Agent': `${productName}/${version}`
       },
       body,
       signal: controller.signal

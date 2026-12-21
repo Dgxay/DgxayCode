@@ -700,6 +700,7 @@ ipcMain.handle('app:init', () => {
     hasDir: cfg.hasDcbDir(),
     onboarded: Boolean(config.onboarded && config.providers?.length),
     version: app.getVersion(),
+    maxSavedChats: cfg.MAX_SAVED_CHATS,
     platform: process.platform,
     paths: { dataDir: cfg.DCB_DIR, config: cfg.CONFIG_PATH, mcp: cfg.MCP_PATH, skills: cfg.SKILLS_DIR, oauth: cfg.OAUTH_PATH },
     darkMode: nativeTheme.shouldUseDarkColors

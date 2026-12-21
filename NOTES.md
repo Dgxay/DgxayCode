@@ -1,6 +1,6 @@
 # DgxayCode 项目注意事项
 
-适用版本：**V2.0**\
+适用版本：**V2.0.1**\
 最后更新：2026-12-19
 配套文档：[README-zh.md](./README-zh.md)、[README.md](./README.md)
 
@@ -358,18 +358,7 @@ DCB_HOME=/tmp/dcb-test npm start
 
 ### 11.1 版本号要改全
 
-版本号不是单一来源，至少检查以下位置（可直接全局搜索 `V2.0` / `DgxayCode/2.0.0`）：
-
-- `package.json` → `version`
-- `package-lock.json` → 根 `version` 与 `packages[""].version`
-- `src/renderer/index.html` → 侧栏 `#sideVersion`
-- `src/renderer/js/app.js` → `sideVer.textContent`
-- `src/renderer/js/settings.js` → 数据页版本行
-- `src/main/llm.js`、`src/main/oauth.js`、`src/main/tools.js` → `User-Agent`
-- `README.md`、`README-zh.md` → 标题与版本章节
-- `scripts/make-deb.py` → 文档字符串中的示例文件名（实际文件名从 `package.json` 读取）
-
-改完执行 `npm run dist` 前先确认 `package.json` 版本，否则产物文件名与界面显示会不一致。
+更新 `package.json` 的 `version`，并同步 `package-lock.json` 的根 `version` 与 `packages[""].version`。侧栏、关于页、HTTP 请求头与打包脚本读取项目版本。发布时同步更新两份 README 的标题和本文的适用版本。
 
 ### 11.2 构建命令
 
