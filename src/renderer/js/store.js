@@ -54,6 +54,18 @@ export async function initStore(info) {
   } catch {
     state.chats = [];
   }
+  const last = localStorage.getItem('dcb.active');
+  state.activeChatId = getChat(last)?.id || state.chats[0]?.id || null;
+  for (const chat of state.chats) {
+    for (const msg of chat.messages) {
+      if (msg.interrupted || msg.status === 'running') {
+        msg.content = (msg.content || '') + '\n\n上次任务中断。请检查已保存的操作记录后继续。';
+        delete msg.interrupted;
+        if (msg.status === 'running') msg.status='interrupted';
+        for (const t of msg.tools || []) if (t.status==='running') t.status='interrupted';
+      }
+    }
+  }
 }
 
 /* ------------------------------ 模型 ------------------------------ */
@@ -240,6 +252,7 @@ export function createNewChat() {
 export function switchChat(id) {
   if (!getChat(id)) return;
   state.activeChatId = id;
+  localStorage.setItem('dcb.active',id);
   emit('chat-changed', { chat: getChat(id) });
 }
 
@@ -264,6 +277,7 @@ export function titleFrom(text) {
 }
 
 export function persistChatsNow() {
+  if (getChat()?.messages.length) localStorage.setItem('dcb.active',state.activeChatId);
   const payload = state.chats
     .filter((c) => Array.isArray(c.messages) && c.messages.length)
     .slice(0, state.info?.maxSavedChats)
@@ -277,6 +291,7 @@ export function persistChatsNow() {
       updatedAt: c.updatedAt,
       messages: c.messages.map((m) => ({
         role: m.role,
+        interrupted: m.streaming || undefined,
         content: m.content,
         ts: m.ts,
         tools: m.tools?.length ? m.tools : undefined,

@@ -9,6 +9,8 @@ function subscribe(channel, callback) {
 }
 
 contextBridge.exposeInMainWorld('dcb', {
+  espStatus: () => ipcRenderer.invoke('esp:status'),
+  espSelect: id => ipcRenderer.invoke('esp:select',id),
   init: () => ipcRenderer.invoke('app:init'),
   getConfig: () => ipcRenderer.invoke('config:get'),
   saveConfig: (patch) => ipcRenderer.invoke('config:save', patch),

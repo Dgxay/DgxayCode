@@ -12,7 +12,17 @@ const sandbox = require('./sandbox');
 const MAX_READ = 120000;
 const MAX_OUTPUT = 24000;
 
+function define(name, description, properties, required = []) {
+  return { type:'function', function:{ name, description,
+    parameters:{type:'object', properties, required, additionalProperties:false} } };
+}
+
 const DEFINITIONS = {
+  code_graph: define('code_graph','Analyze JS/TS AST for imports, functions and call edges by symbol or file.',{query:{type:'string'}}),
+  recall_memory: define('recall_memory','Expand workspace activity, newest page is 0.',{page:{type:'integer',minimum:0}}),
+  flash_esp32: define('flash_esp32','Write binary segments to selected physical ESP32 only on explicit request.', {
+    images:{type:'array',items:{type:'object',properties:{path:{type:'string'},offset:{type:'string'}},required:['path','offset'],additionalProperties:false}}
+  },['images']),
   list_directory: {
     type: 'function',
     function: {
@@ -152,7 +162,7 @@ const ALL_TOOLS = [...ALL_BASE_TOOLS, ...computer.TOOL_NAMES];
 const SANDBOX_TOOLS = ALL_BASE_TOOLS.filter((name) => name !== 'install_mcp_server');
 
 const PERMISSION_TOOLS = {
-  none: ['list_directory', 'read_file'],
+  none: ['list_directory', 'read_file', 'code_graph'],
   // 普通权限与自动审查都拥有全部能力，区别在授权流程由 main.js 决定
   normal: ALL_TOOLS,
   auto: ALL_TOOLS,
@@ -161,9 +171,10 @@ const PERMISSION_TOOLS = {
   full: ALL_TOOLS
 };
 
-function toolsFor(permission, { computerEnabled = false } = {}) {
+function toolsFor(permission, { computerEnabled = false, espTarget = null } = {}) {
   const names = PERMISSION_TOOLS[permission] || PERMISSION_TOOLS.none;
   return names
+    .filter(name => name !== 'flash_esp32' || espTarget)
     .filter((name) => computerEnabled || !COMPUTER_TOOLS.has(name))
     .map((name) => COMPUTER_DEFS[name] || DEFINITIONS[name])
     .filter(Boolean);
@@ -320,6 +331,7 @@ async function executeSandbox(name, args, ctx) {
         timeout: 180000
       });
       await flush();
+      ctx.onExit?.(result.code);
       return result.output;
     }
     case 'fetch_url':
@@ -344,7 +356,9 @@ async function execute(name, args, ctx) {
     throw new Error(`当前权限模式（${permission}）不允许调用工具 ${name}`);
   }
   const workspace = ctx.workspace || '';
-  if (permission === 'sandbox') {
+  if (['flash_esp32','code_graph','recall_memory'].includes(name) && !workspace) throw Error('请先选择工作区');
+  if (name === 'flash_esp32') return require('./esp').flash(args,ctx);
+  if (permission === 'sandbox' && !['code_graph','recall_memory'].includes(name)) {
     return executeSandbox(name, args, ctx);
   }
 
@@ -360,6 +374,9 @@ async function execute(name, args, ctx) {
     const approved = await ctx.requestApproval({ name, args });
     if (!approved) throw new Error('用户拒绝了该操作，请勿重试');
   }
+
+  if (name === 'code_graph') return require('./graph')(workspace,args.query);
+  if (name === 'recall_memory') return JSON.stringify(await require('./memory').recent(workspace,args.page));
 
   if (isComputerTool) {
     return computer.execute(name, args, ctx);
@@ -423,6 +440,7 @@ async function execute(name, args, ctx) {
           String(args.command || ''),
           { cwd: safeCwd, timeout: 180000, maxBuffer: 8 * 1024 * 1024, windowsHide: true, shell: true },
           (err, stdout, stderr) => {
+            ctx.onExit?.(err ? err.code || -1 : 0);
             const parts = [`$ ${args.command}`];
             if (stdout) parts.push(stdout.trim());
             if (stderr) parts.push(`[stderr]\n${stderr.trim()}`);

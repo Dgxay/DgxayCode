@@ -1750,7 +1750,7 @@ export async function sendMessage() {
   refreshHeader();
   scrollToBottom();
   scheduleContextRing(true);
-  scheduleChatSave();
+  persistChatsNow();
 
   state.streaming = true;
   state.currentRequestId = `req_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
@@ -1760,6 +1760,9 @@ export async function sendMessage() {
     .filter((message) => !(message.role === 'assistant' && message.content === assistant.content && !message.content))
     .slice(-24);
 
+  const checkpoint = setInterval(() => {
+    if (assistant.streaming && assistant.content) persistChatsNow();
+  }, 5000);
   try {
     const result = await window.dcb.chatSend({
       requestId: state.currentRequestId,
@@ -1777,6 +1780,7 @@ export async function sendMessage() {
     assistant.streaming = false;
     assistant.error = err?.message || '请求失败，请检查网络或供应商配置';
   } finally {
+    clearInterval(checkpoint);
     stopThinkingClock(assistant);
     state.streaming = false;
     state.currentRequestId = null;
@@ -1825,7 +1829,7 @@ function finishStreamingUI(chat, assistant) {
   scheduleContextRing(true);
   updateSendButton();
   if (state.activeChatId === chat.id) scrollToBottom();
-  scheduleChatSave();
+  persistChatsNow();
 }
 
 function handleChatEvent(event) {
@@ -1859,11 +1863,13 @@ function handleChatEvent(event) {
       if (event.args) tool.args = event.args;
       if (event.output) tool.output = event.output;
       if (event.review) tool.review = event.review;
+      if (event.status !== 'running') persistChatsNow();
       repaintMessage(msg);
       break;
     }
     case 'file': {
       msg.files.push(event);
+      scheduleChatSave();
       repaintMessage(msg);
       break;
     }

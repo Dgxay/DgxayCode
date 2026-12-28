@@ -30,6 +30,7 @@ const TABS = {
     title: '账户连接',
     desc: '用 OAuth 连接 OpenAI、Anthropic、xAI 与 Google 账户。令牌只保存在本机，可随时断开。'
   },
+  esp: { title:'ESP32', desc:'选择设备，将串口信息加入工作模式的系统提示。' },
   mcp: {
     title: 'MCP Server',
     desc: '勾选内置电脑操作 MCP 后模型即可操作桌面；也可让 AI 安装外部 MCP，或手动添加后在这里启动与停止。'
@@ -139,6 +140,7 @@ function renderTab(tab) {
   if (tab === 'providers') renderProviders();
   else if (tab === 'oauth') renderOauth();
   else if (tab === 'shortcuts') renderShortcuts();
+  else if (tab === 'esp') renderEsp();
   else if (tab === 'mcp') renderMcp();
   else if (tab === 'general') renderGeneral();
   else renderData();
@@ -1079,6 +1081,7 @@ function renderGeneral() {
     <div class="card">
       <div class="card-title" style="margin-bottom:4px">系统提示词</div>
       <p class="sr-desc" style="margin:0 0 10px">会附加在所有对话的最前面，用来固定助手的角色与风格。</p>
+      <p class="mcp-hint">也可编辑用户主目录中的 .dcb.system_prompt.md，每次发送时重新读取。</p>
       <textarea class="input" id="setSystem" placeholder="例如：你是一位严谨的技术文档工程师，回答尽量给出可执行的步骤。">${escapeHtml(cfg.chat.systemPrompt || '')}</textarea>
       <div class="form-note">当前模式：${cfg.ui.mode === 'work' ? '工作模式' : '对话模式'}。工作模式下还会自动附加工作空间与权限说明。</div>
     </div>
@@ -1142,6 +1145,45 @@ function renderGeneral() {
 }
 
 /* ------------------------------ MCP ------------------------------ */
+
+async function renderEsp(id) {
+  const body = $('#setBody');
+  body.textContent = '正在查找串口…';
+  try {
+    const data = await (id === undefined ? window.dcb.espStatus() : window.dcb.espSelect(id));
+    if (currentTab !== 'esp') return;
+    if (!data.installed) {
+      body.textContent = '未安装 ESP32 支持。请在 Windows 安装向导的可选组件中勾选下载 ESP32 支持。';
+      return;
+    }
+    body.innerHTML = '<button class="btn btn-sm" id="espRefresh">刷新设备</button>' +
+      '<p class="mcp-hint">普通权限逐次确认。完全权限、自动审查和沙盒模式可直接写入真实设备。识别芯片会短暂复位设备，通用串口可能并非 ESP32。</p>';
+    $('#espRefresh').onclick = () => renderEsp();
+    for (const [title,list,online] of [['当前连接',data.devices,true],['历史连接',data.past,false]]) {
+      const header=document.createElement('h3');
+      header.textContent=title;
+      body.append(header);
+      if (!list.length) body.append(online?'未检测到支持的设备':'暂无记录');
+      for (const d of list) {
+        const card=document.createElement('div');
+        card.className='mcp-card';
+        const selected=d.id===data.selected;
+        card.innerHTML='<div class="mcp-top"><div><strong></strong><p class="mcp-hint"></p></div></div>';
+        card.querySelector('strong').textContent=(d.model ? d.model+' · ' : '') + d.name + (selected?' · 已选定':'');
+        card.querySelector('p').textContent=(d.native?'Espressif USB':'USB 串口候选，烧录前检测芯片')+
+          ' · '+d.id+(online?'':' · '+new Date(d.lastSeen).toLocaleString());
+        if (selected || online) {
+          const button=document.createElement('button');
+          button.className='btn btn-sm';
+          button.textContent=selected?'取消选定':'识别并设为目标';
+          button.onclick=()=>renderEsp(selected?'':d.id);
+          card.firstChild.append(button);
+        }
+        body.append(card);
+      }
+    }
+  } catch (error) { if (currentTab === 'esp') body.textContent=error.message; }
+}
 
 function mcpStatusLabel(status) {
   return (

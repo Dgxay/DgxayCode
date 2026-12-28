@@ -1,11 +1,17 @@
-# DgxayCode V2.0.1
+# DgxayCode v2.1.0
 A clean, local-first multi-model AI desktop workspace built with Electron. Chat with any supported provider, hand file and terminal work to the model under a reviewed permission system, and keep full control over what runs on your machine.
+
+## New in v2.1.0
+
+Work mode resolves JS/TS imports and call sites via `code_graph`, maintains per-workspace Markdown activity under `~/.dcb/memory/`, and runs project checks after edits. Failures go back to the model for correction. The app reopens the last conversation and marks interrupted work. Place UTF-8 rules in `~/.dcb.system_prompt.md`. Rules and a compact memory index are included in model requests.
+
+The Windows setup wizard optionally downloads and verifies esptool. In Settings → ESP32, identify the target board before specifying firmware binaries and offsets. Flashing writes to physical hardware. Normal mode requires confirmation, read-only mode blocks flashing, and full, auto-review and sandbox modes allow the dedicated tool without a prompt. The component does not include a build SDK or USB drivers.
 
 ## Highlights
 
 - **Three API protocols** — OpenAI ChatCompletions, Anthropic Messages and OpenAI Responses.
 - **Normal and auto-review are separate** — Normal asks you before every operation; Auto-review asks a safety model first and only escalates suspicious actions. Auto-review appears only when a reviewer is configured.
-- **Sandbox mode** — the permission dropdown in the Work bar adds a Sandbox mode. Enabling it first verifies virtualization and WSL; Windows runs inside WSL, while macOS / Linux automatically create and boot the latest Fedora Server VM with automatic updates enabled. Every AI action runs only inside the isolated Linux sandbox — see “Sandbox mode” below.
+- **Sandbox mode** — the permission dropdown in the Work bar adds a Sandbox mode. Enabling it first verifies virtualization and WSL; Windows runs inside WSL, while macOS / Linux automatically create and boot the latest Fedora Server VM with automatic updates enabled. File and command tools run inside the isolated Linux sandbox — see “Sandbox mode” below.
 - **Context ring** — a light-grey ring beside the model picker fills with dark grey as the context window is consumed. Click it for a detailed token breakdown.
 - **Slash commands** — `/压缩` compresses the conversation into a compact summary; `/技能` lists installed skills and `/技能 <name>` enables one for the current chat.
 - **Terminal commands** — type `!` followed by a shell command. A terminal card appears in the conversation and streams stdout/stderr back inline.
